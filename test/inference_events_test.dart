@@ -172,6 +172,20 @@ void main() {
       expect(log().events.last.elapsedMs.toInt(), kMaxInferenceEvents + 9);
     });
 
+    /// Prefill can take minutes; folding it into the rate would report a
+    /// fast decode as a crawl.
+    test('tok/s counts decode tokens only, from the prefill onward', () async {
+      notifier().startRun();
+      pb.InferenceEvent tok(int ms) => _event(
+        pb.InferencePhase.INFERENCE_PHASE_TOKEN_SAMPLED,
+        elapsedMs: ms,
+      );
+      await feed([tok(60000)]);
+      expect(log().tokensPerSecond, isNull);
+      await feed([tok(60250), tok(60500), tok(60750), tok(61000)]);
+      expect(log().tokensPerSecond, closeTo(4.0, 1e-9));
+    });
+
     test('a closed stream ends the run', () async {
       notifier().startRun();
       expect(log().running, isTrue);

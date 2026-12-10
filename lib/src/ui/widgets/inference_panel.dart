@@ -194,16 +194,25 @@ class _ChainView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dim = Theme.of(context).colorScheme.onSurfaceVariant;
+    final label = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: dim, letterSpacing: 0.6);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'CHAIN · ${log.chain.length} hop${log.chain.length == 1 ? '' : 's'}',
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: dim, letterSpacing: 0.6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'CHAIN · ${log.chain.length} hop${log.chain.length == 1 ? '' : 's'}',
+                  style: label,
+                ),
+              ),
+              if (log.tokensPerSecond != null)
+                Text(formatTokensPerSecond(log.tokensPerSecond!), style: label),
+            ],
           ),
           const SizedBox(height: 6),
           for (final hop in log.chain)
@@ -317,6 +326,7 @@ class _EventLog extends StatelessWidget {
     final rows = collapseEvents(
       log.events,
       condensed: !log.running && log.sawComplete,
+      tokensPerSecond: log.tokensPerSecond,
     );
 
     return ListView.builder(

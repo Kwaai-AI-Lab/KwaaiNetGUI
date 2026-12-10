@@ -125,9 +125,13 @@ String _failureLabel(pb.HopFailure f) => switch (f) {
 /// With `condensed` set (a run that finished with a response), the rows
 /// are additionally passed through [_condense], which trades the
 /// per-token detail for brevity now that there is nothing left to watch.
+///
+/// [tokensPerSecond] is the run's decode rate, shown on the `done` row; the
+/// elapsed column there already gives the total time.
 List<LogRow> collapseEvents(
   List<pb.InferenceEvent> events, {
   bool condensed = false,
+  double? tokensPerSecond,
 }) {
   final rows = <LogRow>[];
   final byKey = <String, LogRow>{};
@@ -301,7 +305,7 @@ List<LogRow> collapseEvents(
             key: 'e:${rows.length}',
             elapsedMs: ms,
             label: _label(e),
-            detail: _detail(e),
+            detail: _detail(e, tokensPerSecond),
             outcome: switch (e.phase) {
               pb.InferencePhase.INFERENCE_PHASE_PATH_REBUILD =>
                 RowOutcome.failed,
@@ -370,7 +374,7 @@ String _label(pb.InferenceEvent e) => switch (e.phase) {
 };
 
 /// The descriptive column for a non-hop, non-dial phase.
-String _detail(pb.InferenceEvent e) {
+String _detail(pb.InferenceEvent e, [double? tokensPerSecond]) {
   switch (e.phase) {
     case pb.InferencePhase.INFERENCE_PHASE_RESOLVED:
       return e.hasTotalBlocks() ? '${e.totalBlocks} blocks' : e.model;
@@ -393,11 +397,15 @@ String _detail(pb.InferenceEvent e) {
       return '#${e.hasTokenIndex() ? e.tokenIndex : 0}$ms';
     case pb.InferencePhase.INFERENCE_PHASE_COMPLETE:
       final n = e.hasTokenIndex() ? e.tokenIndex : 0;
-      final total = e.hasDurationMs()
-          ? ' · ${(e.durationMs / 1000).toStringAsFixed(1)}s'
-          : '';
-      return '$n tokens$total${e.message.isEmpty ? '' : ' (${e.message})'}';
+      final rate = tokensPerSecond == null
+          ? ''
+          : ' · ${formatTokensPerSecond(tokensPerSecond)}';
+      return '$n tokens$rate${e.message.isEmpty ? '' : ' (${e.message})'}';
     default:
       return e.message.isEmpty ? e.phase.name : e.message;
   }
 }
+
+/// `3.4 tok/s`; one decimal below 100, where the decimal still carries signal.
+String formatTokensPerSecond(double r) =>
+    '${r >= 100 ? r.round() : r.toStringAsFixed(1)} tok/s';

@@ -630,6 +630,21 @@ void main() {
       expect(rows.last.detail, '→ 13 peers, 32/32 blocks');
     });
 
+    test('the done row reports tok/s, not the elapsed time again', () {
+      final done = pb.InferenceEvent()
+        ..phase = pb.InferencePhase.INFERENCE_PHASE_COMPLETE
+        ..elapsedMs = Int64(217400)
+        ..durationMs = 217400
+        ..tokenIndex = 736
+        ..message = 'eos';
+
+      expect(
+        collapseEvents([done], tokensPerSecond: 4.04).single.detail,
+        '736 tokens · 4.0 tok/s (eos)',
+      );
+      expect(collapseEvents([done]).single.detail, '736 tokens (eos)');
+    });
+
     /// A newer daemon may send a phase this build has no case for; it
     /// should stay readable rather than rendering as a blank line.
     test('an unknown phase falls back to the daemon text', () {
