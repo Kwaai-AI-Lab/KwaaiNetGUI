@@ -3,10 +3,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kwaainet_gui/src/daemon/config_file.dart';
 import 'package:kwaainet_gui/src/daemon/features_state.dart';
 import 'package:kwaainet_gui/src/daemon/paths.dart';
+import 'package:kwaainet_gui/src/settings.dart';
+import 'package:kwaainet_gui/src/ui/pages/settings_page.dart';
 import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
 import 'package:kwaainet_gui/src/ui/widgets/config_editor_dialog.dart';
 import 'package:kwaainet_gui/src/ui/widgets/kwaai_button.dart';
@@ -250,5 +253,67 @@ void main() {
       container.read(featuresDraftProvider.notifier).isDirty(onDisk),
       isFalse,
     );
+  });
+
+  testWidgets('the Chat tab saves on top of a raw edit, not over it', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
+    File(ConfigFile.path).writeAsStringSync(
+      'shard:\n  max_tokens: 100\n  forward_chain:\n    originate: true\n',
+    );
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: _theme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                Expanded(child: ChatSettingsTab(settings: settings)),
+                Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showConfigEditor(context),
+                    child: const Text('open'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(ConfigEditorDialog),
+        matching: find.byType(TextField),
+      ),
+      'shard:\n  max_tokens: 100\n  forward_chain:\n    originate: false\n',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final maxTokens = find
+        .descendant(
+          of: find.byType(ChatSettingsTab),
+          matching: find.byType(TextField),
+        )
+        .first;
+    expect(tester.widget<TextField>(maxTokens).controller!.text, '100');
+    await tester.enterText(maxTokens, '200');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    final chat = await ConfigFile.loadChat();
+    expect(chat.maxTokens, 200);
+    expect(chat.forwardChainOriginate, isFalse);
   });
 }

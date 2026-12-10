@@ -141,6 +141,7 @@ class _ConfigEditorDialogState extends ConsumerState<ConfigEditorDialog> {
     // with it, letting Apply write the old values back over this edit.
     ref.read(featuresDraftProvider.notifier).reset(await ConfigFile.load());
     ref.invalidate(featuresProvider);
+    ref.invalidate(chatConfigProvider);
     ref.read(restartNeededProvider.notifier).mark();
     if (mounted) Navigator.of(context).pop();
   }
