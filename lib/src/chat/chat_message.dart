@@ -26,6 +26,27 @@ class ChatMessage {
   /// headline from [ChatError.code] with [ChatError.message] available
   /// as expandable details.
   ChatError? error;
+
+  /// Saved form. [streaming] is left out: a reloaded message is never live.
+  Map<String, Object?> toJson() => {
+    'role': role,
+    'text': text,
+    if (error case final e?) 'error': {'code': e.code, 'message': e.message},
+  };
+
+  factory ChatMessage.fromJson(Map<String, Object?> json) {
+    final e = json['error'];
+    return ChatMessage(
+      role: json['role'] as String,
+      text: json['text'] as String,
+      error: e is Map<String, Object?>
+          ? ChatError(code: e['code'] as int, message: e['message'] as String)
+          : null,
+    );
+  }
+
+  /// A copy that later in-place token appends to this one don't reach.
+  ChatMessage snapshot() => ChatMessage.fromJson(toJson());
 }
 
 /// Structured failure pulled off a SessionOpError so the UI can render

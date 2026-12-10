@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../chat/chat_history.dart';
 import '../../chat/chat_message.dart';
 import '../../chat/chat_state.dart';
 import '../../chat/kwaai_rpc_client.dart';
@@ -16,6 +17,7 @@ import '../../window/window_restore.dart';
 import '../theme/kwaai_theme.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/branded_title.dart';
+import '../widgets/chat_history_pane.dart';
 import '../widgets/inference_panel.dart';
 import '../widgets/kwaai_chat_composer.dart';
 import '../widgets/kwaai_markdown_body.dart';
@@ -119,6 +121,7 @@ class _MainPageState extends ConsumerState<MainPage> {
               // The KB picker belongs to the RAG tab alone; on any other
               // tab there is nothing for it to scope.
               showKbPicker: tabs[selectedTab].path == null,
+              showHistoryToggle: tabs[selectedTab].path == ChatPath.shardRun,
             ),
             const _UpdateBanner(),
             Expanded(
@@ -186,15 +189,33 @@ class _ChatTab extends ConsumerWidget {
       ],
     );
 
-    if (!showPanel) return chat;
+    // History belongs to the distributed chat alone; Local chat is a
+    // developer surface with nothing worth keeping.
+    final showHistory = path == ChatPath.shardRun;
+    if (!showPanel && !showHistory) return chat;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: chat),
-        const VerticalDivider(width: 1),
-        const InferencePanel(),
-      ],
+    final historyOpen = showHistory && ref.watch(chatHistoryPaneOpenProvider);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Give way to the transcript rather than cramp it.
+        final withHistory =
+            historyOpen &&
+            chatHistoryPaneFits(box.maxWidth, withPanel: showPanel);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (withHistory) ...[
+              const ChatHistoryPane(),
+              const VerticalDivider(width: 1),
+            ],
+            Expanded(child: chat),
+            if (showPanel) ...[
+              const VerticalDivider(width: 1),
+              const InferencePanel(),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -257,6 +278,7 @@ class _MainTopBar extends StatelessWidget {
     this.selectedTab = 0,
     this.onSelectTab,
     this.showKbPicker = false,
+    this.showHistoryToggle = false,
   });
 
   final VoidCallback onOpenSettings;
@@ -270,6 +292,9 @@ class _MainTopBar extends StatelessWidget {
   /// Whether to offer the knowledge-base picker. True only on the RAG
   /// tab; the picker itself also hides when no KB exists yet.
   final bool showKbPicker;
+
+  /// Whether to offer the chat history toggle — on the Chat tab only.
+  final bool showHistoryToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -291,6 +316,21 @@ class _MainTopBar extends StatelessWidget {
             padding: EdgeInsets.only(top: brandTop),
             child: BrandedTitle(),
           ),
+          if (showHistoryToggle) ...[
+            const SizedBox(width: 6),
+            Padding(
+              padding: const EdgeInsets.only(top: tabTop + 2),
+              child: Consumer(
+                builder: (context, ref, _) => ChatHistoryToggle(
+                  // The chat tab spans the window, so its width decides.
+                  fits: chatHistoryPaneFits(
+                    MediaQuery.sizeOf(context).width,
+                    withPanel: ref.watch(inferencePanelEnabledProvider),
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (tabs.isNotEmpty) ...[
             const SizedBox(width: 24),
             Padding(
@@ -490,9 +530,8 @@ class _ChatBody extends ConsumerWidget {
           // Haven't received the first status reading yet — distinguish
           // this muted "Checking…" from a confident "Service is stopped"
           // that would flicker the moment the probe lands.
-          spinnerColor = Theme.of(
-            context,
-          ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4);
+          spinnerColor = Theme.of(context).colorScheme.onSurfaceVariant
+              .withValues(alpha: 0.4);
           headline = 'Checking service…';
           spinner = true;
           showStoppedSub = false;
@@ -513,9 +552,8 @@ class _ChatBody extends ConsumerWidget {
         }
     }
 
-    final mutedStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
+    final mutedStyle = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
 
     return ServiceStatusView(
       headline: headline,
@@ -741,9 +779,8 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
       return Center(
         child: Text(
           'Send a message to start.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       );
     }
@@ -940,9 +977,8 @@ class _ChatSlowBar extends ConsumerWidget {
             Expanded(
               child: Text(
                 headline,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: warn),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: warn),
               ),
             ),
           ],
@@ -1056,9 +1092,8 @@ class _ChatErrorBadgeState extends State<_ChatErrorBadge> {
                 Expanded(
                   child: SelectableText(
                     headline,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: dest),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: dest),
                   ),
                 ),
                 // Close sits at the top right, aligned with the headline's
@@ -1143,9 +1178,8 @@ class _TruncationSplat extends StatelessWidget {
       message: 'Response incomplete — the stream stopped here',
       child: Text(
         ' ✻',
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: color, height: 1),
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: color, height: 1),
       ),
     );
   }

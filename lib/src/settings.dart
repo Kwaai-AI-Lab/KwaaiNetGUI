@@ -50,6 +50,7 @@ class Settings {
   static const _autoDownloadKey = 'app.autoDownloadUpdates';
   static const _systemPromptKey = 'chat.systemPrompt';
   static const _contextExchangesKey = 'chat.contextExchanges';
+  static const _historyPaneOpenKey = 'chat.historyPaneOpen';
   static const _ragTopKKey = 'rag.topK';
   static const _ragMinScoreKey = 'rag.minScore';
 
@@ -130,6 +131,9 @@ class Settings {
   /// The saved value, or null when the default applies.
   int? get contextExchangesSet => _prefs.getInt(_contextExchangesKey);
 
+  /// Whether Chat's history pane is expanded. Defaults to true.
+  bool get chatHistoryPaneOpen => _prefs.getBool(_historyPaneOpenKey) ?? true;
+
   /// Chunks a RAG query asks for. Null = the node's default (20).
   int? get ragTopK => _prefs.getInt(_ragTopKKey);
 
@@ -183,6 +187,10 @@ class Settings {
     } else {
       await _prefs.setInt(_contextExchangesKey, v);
     }
+  }
+
+  Future<void> setChatHistoryPaneOpen(bool v) async {
+    await _prefs.setBool(_historyPaneOpenKey, v);
   }
 
   Future<void> setRagTopK(int? v) async {

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../settings.dart';
+import 'chat_history.dart';
 import 'chat_message.dart';
 import 'generated/kwaai.pb.dart' as pb;
 import 'inference_events_state.dart';
@@ -80,6 +81,9 @@ class ChatTranscriptNotifier
   int? _operationId;
 
   ChatPath get _path => arg;
+
+  /// Only the main Chat tab keeps a history.
+  bool get _keepsHistory => _path == ChatPath.shardRun;
 
   /// How long token arrivals are coalesced before the UI rebuilds.
   ///
@@ -160,6 +164,12 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     final user = ChatMessage(role: 'user', text: prompt);
     final assistant = ChatMessage(role: 'assistant', text: '', streaming: true);
     state = [...state, user, assistant];
+    if (_keepsHistory && ref.read(activeConversationIdProvider) == null) {
+      ref.read(activeConversationIdProvider.notifier).state = DateTime.now()
+          .microsecondsSinceEpoch
+          .toString();
+    }
+    _persist();
     final client = ref.read(kwaaiRpcClientProvider);
     _operationId = null;
     void captureId(int? id) => _operationId = id;
@@ -233,6 +243,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
         _flushBump();
         _clearSlow();
         _endEventsRun();
+        _persist();
         _sub = null;
         _operationId = null;
         if (!completer.isCompleted) completer.complete();
@@ -243,6 +254,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
         _flushBump();
         _clearSlow();
         _endEventsRun();
+        _persist();
         _sub = null;
         // Stream finished on its own: there is nothing left to cancel,
         // so drop the id to keep a later stop from targeting a
@@ -282,13 +294,48 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     _flushBump();
     _clearSlow();
     _endEventsRun();
+    _persist();
   }
 
   /// Drop the transcript and abort any in-flight stream. Backs the
   /// composer's "new chat" affordance — the next [send] starts a
   /// fresh conversation from the daemon's perspective too, since the
-  /// daemon keeps none: context is only what [send] replays.
+  /// daemon keeps none: context is only what [send] replays. The old
+  /// conversation stays in the history.
   void newChat() {
+    _abandon();
+    state = [];
+    if (_keepsHistory) {
+      ref.read(activeConversationIdProvider.notifier).state = null;
+    }
+    _resetEvents();
+  }
+
+  /// Show saved conversation [id] in place of the current one.
+  void open(String id) {
+    if (!_keepsHistory || ref.read(activeConversationIdProvider) == id) return;
+    final saved = ref.read(chatHistoryProvider.notifier).byId(id);
+    if (saved == null) return;
+    _abandon();
+    state = [for (final m in saved.messages) m.snapshot()];
+    ref.read(activeConversationIdProvider.notifier).state = id;
+    _resetEvents();
+  }
+
+  /// Delete saved conversation [id], leaving it first if it is on screen.
+  void deleteConversation(String id) {
+    if (!_keepsHistory) return;
+    if (ref.read(activeConversationIdProvider) == id) {
+      _abandon(persist: false);
+      state = [];
+      ref.read(activeConversationIdProvider.notifier).state = null;
+      _resetEvents();
+    }
+    ref.read(chatHistoryProvider.notifier).remove(id);
+  }
+
+  /// Stop whatever is in flight before the transcript is swapped out.
+  void _abandon({bool persist = true}) {
     // Same reasoning as [cancel]: abandoning the transcript must also
     // stop the daemon, or a discarded response keeps generating.
     final opId = _operationId;
@@ -296,19 +343,41 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       unawaited(ref.read(kwaaiRpcClientProvider).cancelOperation(opId));
       _operationId = null;
     }
+    final wasLive = _sub != null;
     _sub?.cancel();
     _sub = null;
-    // Drop any pending rebuild before clearing — otherwise it fires
-    // against the emptied transcript a frame later.
+    // Drop any pending rebuild before swapping — otherwise it fires
+    // against the new transcript a frame later.
     _bumpTimer?.cancel();
     _bumpTimer = null;
     _clearSlow();
-    state = [];
-    // The panel describes the transcript we just discarded, so clear it
-    // too rather than leaving a finished run's route on screen.
+    if (wasLive && state.isNotEmpty) state.last.streaming = false;
+    // Save the partial answer; an idle transcript is already saved.
+    if (wasLive && persist) _persist();
+  }
+
+  /// The panel describes the transcript being discarded, so clear it too
+  /// rather than leaving a finished run's route on screen.
+  void _resetEvents() {
     if (_path == ChatPath.shardRun) {
       ref.read(inferenceEventsProvider.notifier).reset();
     }
+  }
+
+  /// Save the transcript under the active conversation id.
+  void _persist() {
+    if (!_keepsHistory || state.isEmpty) return;
+    final id = ref.read(activeConversationIdProvider);
+    if (id == null) return;
+    ref
+        .read(chatHistoryProvider.notifier)
+        .upsert(
+          ChatConversation(
+            id: id,
+            updatedAt: DateTime.now(),
+            messages: [for (final m in state) m.snapshot()],
+          ),
+        );
   }
 
   /// Trigger a rebuild without changing the list reference — copying
