@@ -23,6 +23,7 @@ import '../theme/theme_controller.dart';
 import '../theme/theme_variants.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/branded_title.dart';
+import '../widgets/config_editor_dialog.dart';
 import '../widgets/kwaai_button.dart';
 import '../widgets/kwaai_dropdown.dart';
 import '../widgets/kwaai_heading.dart';
@@ -177,6 +178,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
           const SizedBox(height: 12),
           _FeatureCard(
+            child: ConfigFileSection(
+              // An external daemon's KWAAINET_HOME is its supervisor's.
+              external: widget.settings.mode == DaemonMode.external,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _FeatureCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -263,7 +271,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const DhtTab()
                     else
                       const SizedBox.shrink(),
-                    _ChatTab(settings: widget.settings),
+                    ChatSettingsTab(settings: widget.settings),
                     const _ContributeTab(),
                     const _NetworkTab(),
                     const _AppearanceTab(),
@@ -3078,6 +3086,7 @@ class _Help extends StatelessWidget {
 /// anything out of range shows an error and is not passed on.
 class _NumberSetting extends StatefulWidget {
   const _NumberSetting({
+    super.key,
     required this.label,
     required this.initial,
     required this.min,
@@ -3257,16 +3266,16 @@ class _IdentitySectionState extends ConsumerState<_IdentitySection> {
 /// How this app's Chat asks for answers. Nothing here needs a restart: the
 /// node reads its config keys on every run, and the rest is sent with each
 /// message.
-class _ChatTab extends ConsumerStatefulWidget {
-  const _ChatTab({required this.settings});
+class ChatSettingsTab extends ConsumerStatefulWidget {
+  const ChatSettingsTab({super.key, required this.settings});
 
   final Settings settings;
 
   @override
-  ConsumerState<_ChatTab> createState() => _ChatTabState();
+  ConsumerState<ChatSettingsTab> createState() => _ChatSettingsTabState();
 }
 
-class _ChatTabState extends ConsumerState<_ChatTab> {
+class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
   late final _systemPrompt = TextEditingController(
     text: ref.read(systemPromptProvider),
   );
@@ -3303,8 +3312,22 @@ class _ChatTabState extends ConsumerState<_ChatTab> {
     }
   }
 
+  /// Bumped when the file changes under this tab, to rebuild fields that
+  /// copy their value once.
+  int _generation = 0;
+
   @override
   Widget build(BuildContext context) {
+    // A raw edit elsewhere refreshes the provider; drop the cached copy, or
+    // the next save here writes its stale keys back over that edit.
+    ref.listen(chatConfigProvider, (_, next) {
+      if (next is! AsyncData<ChatConfig>) return;
+      _saveTimer?.cancel();
+      setState(() {
+        _chat = next.value;
+        _generation++;
+      });
+    });
     final loaded = ref.watch(chatConfigProvider);
     return loaded.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -3326,6 +3349,7 @@ class _ChatTabState extends ConsumerState<_ChatTab> {
                     const KwaaiHeading('Answers'),
                     const SizedBox(height: 4),
                     _NumberSetting(
+                      key: ValueKey(_generation),
                       label: 'Max response tokens',
                       initial: chat.maxTokens,
                       hint: '$defaultMaxTokens',

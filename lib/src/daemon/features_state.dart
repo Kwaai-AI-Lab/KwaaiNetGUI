@@ -27,6 +27,9 @@ class FeaturesDraftNotifier extends Notifier<ConfigSnapshot?> {
     }
   }
 
+  /// Replace the draft outright, even one already started.
+  void reset(ConfigSnapshot loaded) => state = loaded;
+
   /// Defensive: touch every field to surface any null-from-stale-shape
   /// errors here, so we can re-seed instead of crashing during build.
   bool _hasAllFields(ConfigSnapshot s) {
