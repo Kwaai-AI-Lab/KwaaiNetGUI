@@ -4,6 +4,42 @@ All notable changes to KwaaiNet GUI are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-10
+
+Bundles kwaainet **v0.7.5**, which carries the daemon side of the chat context
+and max response tokens settings below.
+
+### Added
+- **Chat remembers the conversation.** Each distributed turn sends the earlier
+  answered exchanges with the new prompt, so follow-up questions have context.
+  **New chat** starts fresh.
+- **Settings → Chat.** Max response tokens and forward-chain routing (saved to
+  the node's config as they change), plus a system prompt and how many earlier
+  exchanges to send.
+- **Serving settings.** Sharding (blocks served, first block, engine, GPU,
+  auto-rebalance), VPK storage role and the node's public name can be set from
+  Contribute and Network.
+- **Edit Config…** on Settings → Status opens `config.yaml` in a text editor.
+  Save checks the YAML parses and refuses to overwrite a file changed on disk.
+- **Inference panel run stats.** Elapsed time, tokens and decode tok/s, live
+  while running and final when done.
+- **RAG:** pick an embedding model for a new knowledge base, and set chunks
+  returned and minimum score.
+
+### Changed
+- A setting the config file sets shows its value; one it leaves out shows the
+  default in grey. Apply writes only what is set, instead of writing every
+  Network default into the file.
+- **Quit stops the node only if this app started it.** A node started from
+  the CLI or a service keeps running.
+
+### Fixed
+- An absent `contribute.shards` was read as on, so any Apply opted the node
+  into shard serving.
+- **Windows:** the tray menu closes on click-away, and a second launch brings
+  back the existing window instead of starting another copy.
+- Secondary buttons (Cancel and others) were unreadable in dark mode.
+
 ## [0.5.1] - 2026-11-11
 
 Bundles kwaainet **v0.7.3**, as 0.5.0 did.
@@ -203,6 +239,9 @@ Initial standalone release: daemon control with status, settings and tray;
 chat over gRPC to a local or external kwaainet daemon; CI builds for macOS,
 Linux and Windows with the daemon bundled.
 
+[0.6.0]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.5.1...v0.6.0
+[0.5.1]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.3.4...v0.4.0
 [0.3.4]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.3.2...v0.3.3
