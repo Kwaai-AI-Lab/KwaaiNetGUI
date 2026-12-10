@@ -195,27 +195,27 @@ class _ChatTab extends ConsumerWidget {
     if (!showPanel && !showHistory) return chat;
 
     final historyOpen = showHistory && ref.watch(chatHistoryPaneOpenProvider);
-    return LayoutBuilder(
-      builder: (context, box) {
-        // Give way to the transcript rather than cramp it.
-        final withHistory =
-            historyOpen &&
-            chatHistoryPaneFits(box.maxWidth, withPanel: showPanel);
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (withHistory) ...[
-              const ChatHistoryPane(),
-              const VerticalDivider(width: 1),
-            ],
-            Expanded(child: chat),
-            if (showPanel) ...[
-              const VerticalDivider(width: 1),
-              const InferencePanel(),
-            ],
-          ],
+    // Window width, the same measure the title-bar toggle uses, so the two
+    // never disagree about whether the pane fits.
+    final withHistory =
+        historyOpen &&
+        chatHistoryPaneFits(
+          MediaQuery.sizeOf(context).width,
+          withPanel: showPanel,
         );
-      },
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (withHistory) ...[
+          const ChatHistoryPane(),
+          const VerticalDivider(width: 1),
+        ],
+        Expanded(child: chat),
+        if (showPanel) ...[
+          const VerticalDivider(width: 1),
+          const InferencePanel(),
+        ],
+      ],
     );
   }
 }

@@ -57,6 +57,7 @@ class ChatHistoryPane extends ConsumerWidget {
                     ),
                     itemCount: conversations.length,
                     itemBuilder: (_, i) => _ConversationRow(
+                      key: ValueKey(conversations[i].id),
                       conversation: conversations[i],
                       selected: conversations[i].id == activeId,
                     ),
@@ -98,7 +99,11 @@ class ChatHistoryToggle extends ConsumerWidget {
 }
 
 class _ConversationRow extends ConsumerStatefulWidget {
-  const _ConversationRow({required this.conversation, required this.selected});
+  const _ConversationRow({
+    super.key,
+    required this.conversation,
+    required this.selected,
+  });
 
   final ChatConversation conversation;
   final bool selected;
@@ -114,6 +119,7 @@ class _ConversationRowState extends ConsumerState<_ConversationRow> {
       ref.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
 
   Future<void> _delete() async {
+    final id = widget.conversation.id;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -136,7 +142,7 @@ class _ConversationRowState extends ConsumerState<_ConversationRow> {
       ),
     );
     if (confirmed == true && mounted) {
-      _transcript.deleteConversation(widget.conversation.id);
+      _transcript.deleteConversation(id);
     }
   }
 
@@ -200,8 +206,13 @@ class _ConversationRowState extends ConsumerState<_ConversationRow> {
 /// "14:02" today, "Yesterday", the weekday within a week, else the date.
 String historyTimestamp(DateTime t, DateTime now) {
   String two(int n) => n.toString().padLeft(2, '0');
-  final day = DateTime(t.year, t.month, t.day);
-  final days = DateTime(now.year, now.month, now.day).difference(day).inDays;
+  // UTC midnights, so a DST change can't make a day 23 hours long.
+  final day = DateTime.utc(t.year, t.month, t.day);
+  final days = DateTime.utc(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(day).inDays;
   if (days <= 0) return '${two(t.hour)}:${two(t.minute)}';
   if (days == 1) return 'Yesterday';
   if (days < 7) {

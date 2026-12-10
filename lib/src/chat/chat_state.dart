@@ -82,6 +82,17 @@ class ChatTranscriptNotifier
 
   ChatPath get _path => arg;
 
+  /// Bumped when a send starts or is abandoned. A session opens before
+  /// its request goes out, and cancelling the stream doesn't stop that, so
+  /// late callbacks from an abandoned send check this and stand down.
+  int _run = 0;
+
+  /// When the in-flight answer was last saved; see [_saveEvery].
+  DateTime _lastSave = DateTime.now();
+
+  /// How often a streaming answer is saved, so quitting mid-reply keeps it.
+  static const _saveEvery = Duration(seconds: 3);
+
   /// Only the main Chat tab keeps a history.
   bool get _keepsHistory => _path == ChatPath.shardRun;
 
@@ -170,9 +181,17 @@ What a vast and fascinating topic! Here are some bullet points about the univers
           .toString();
     }
     _persist();
+    _lastSave = DateTime.now();
     final client = ref.read(kwaaiRpcClientProvider);
     _operationId = null;
-    void captureId(int? id) => _operationId = id;
+    final run = ++_run;
+    void captureId(int? id) {
+      if (run == _run) {
+        _operationId = id;
+      } else if (id != null) {
+        unawaited(client.cancelOperation(id));
+      }
+    }
 
     // Only the distributed path has a route to narrate, and only ask the
     // daemon for the detail when the panel is actually open — producing it
@@ -191,6 +210,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     // a cancel drops us out before that.
     ref.read(chatSlowNoticeProvider(_path).notifier).state = null;
     void watchSlow(Stream<SessionSlowNotice> notices) {
+      if (run != _run) return;
       _slowSub?.cancel();
       _slowSub = notices.listen((n) {
         ref.read(chatSlowNoticeProvider(_path).notifier).state = n;
@@ -201,7 +221,11 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       ChatPath.shardRun => client.chatStreamCancellable(
         prompt,
         onOperationId: captureId,
-        onEvents: wantEvents ? eventsNotifier.ingest : null,
+        onEvents: wantEvents
+            ? (events) {
+                if (run == _run) eventsNotifier.ingest(events);
+              }
+            : null,
         onSlow: watchSlow,
         messages: messages,
       ),
@@ -216,6 +240,10 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       (token) {
         assistant.text += token;
         _bumpThrottled();
+        if (DateTime.now().difference(_lastSave) >= _saveEvery) {
+          _lastSave = DateTime.now();
+          _persist();
+        }
       },
       onError: (e, _) {
         // Log any tokens that streamed in before the error too — without
@@ -278,6 +306,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
   /// Local teardown does not wait on the daemon: the UI stops
   /// immediately, and the Cancel frame is best-effort.
   void cancel() {
+    _run++;
     final opId = _operationId;
     if (opId != null) {
       _log('[${_path.name}] stopping op $opId');
@@ -336,6 +365,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
 
   /// Stop whatever is in flight before the transcript is swapped out.
   void _abandon({bool persist = true}) {
+    _run++;
     // Same reasoning as [cancel]: abandoning the transcript must also
     // stop the daemon, or a discarded response keeps generating.
     final opId = _operationId;

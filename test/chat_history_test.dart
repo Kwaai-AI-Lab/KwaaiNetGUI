@@ -14,6 +14,27 @@ import 'package:kwaainet_gui/src/chat/session_client.dart';
 import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
 import 'package:kwaainet_gui/src/ui/widgets/chat_history_pane.dart';
 
+/// Opens a session that waits on [gate], the way the real client awaits
+/// `_sessionOrInit()` before it sends the request.
+class _SlowOpenClient extends _Client {
+  final gate = Completer<void>();
+  final slow = StreamController<SessionSlowNotice>.broadcast();
+
+  @override
+  Stream<String> chatStreamCancellable(
+    String prompt, {
+    required void Function(int? operationId) onOperationId,
+    void Function(Stream<pb.InferenceEvent>)? onEvents,
+    void Function(Stream<SessionSlowNotice>)? onSlow,
+    List<pb.ChatTurn> messages = const [],
+  }) async* {
+    await gate.future;
+    onOperationId(9);
+    onSlow?.call(slow.stream);
+    yield 'late';
+  }
+}
+
 /// Answers each send from [next], or with "answer N" when it is null.
 class _Client extends KwaaiRpcClient {
   _Client() {
@@ -137,6 +158,26 @@ void main() {
     expect(client.cancelled, [7]);
     final second = history().firstWhere((c) => c.id == secondId);
     expect(second.messages.last.streaming, isFalse);
+  });
+
+  test('a send abandoned before its session opens is cancelled', () async {
+    final slowClient = _SlowOpenClient();
+    container.dispose();
+    container = ProviderContainer(
+      overrides: [kwaaiRpcClientProvider.overrideWithValue(slowClient)],
+    );
+    unawaited(chat().send('first'));
+    chat().newChat();
+
+    slowClient.gate.complete();
+    await pumpEventQueue();
+    expect(slowClient.cancelled, [9]);
+    slowClient.slow.add(
+      const SessionSlowNotice(elapsed: Duration(seconds: 30), active: false),
+    );
+    await pumpEventQueue();
+    expect(container.read(chatSlowNoticeProvider(ChatPath.shardRun)), isNull);
+    expect(transcript(), isEmpty);
   });
 
   test('deleting the open conversation clears the transcript', () async {
