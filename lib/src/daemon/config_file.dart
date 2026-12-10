@@ -544,9 +544,13 @@ class ConfigFile {
   static void writeRaw(String text) {
     final dir = Directory(KwaainetPaths.home);
     if (!dir.existsSync()) dir.createSync(recursive: true);
-    final tmp = File('$path.tmp');
+    // Write through a symlink, or the rename would replace the link itself.
+    final target = File(path).existsSync()
+        ? File(path).resolveSymbolicLinksSync()
+        : path;
+    final tmp = File('$target.tmp');
     tmp.writeAsStringSync(text, flush: true);
-    tmp.renameSync(path);
+    tmp.renameSync(target);
     _log('wrote ${File(path).path} (raw edit)');
   }
 

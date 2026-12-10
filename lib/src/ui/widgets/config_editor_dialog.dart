@@ -114,7 +114,7 @@ class _ConfigEditorDialogState extends ConsumerState<ConfigEditorDialog> {
     _changedOnDisk = false;
   }
 
-  void _save() {
+  Future<void> _save() async {
     final text = _controller.text;
     final invalid = ConfigFile.validateRaw(text);
     if (invalid != null) {
@@ -136,12 +136,13 @@ class _ConfigEditorDialogState extends ConsumerState<ConfigEditorDialog> {
       setState(() => _error = 'Could not save config: $e');
       return;
     }
-    // Re-seed the form from the new file; a stale draft would make Apply
-    // write the old values back over this edit.
+    // Set the draft before refreshing: while featuresProvider reloads, the
+    // mounted tabs still see the old snapshot and would seed a null draft
+    // with it, letting Apply write the old values back over this edit.
+    ref.read(featuresDraftProvider.notifier).reset(await ConfigFile.load());
     ref.invalidate(featuresProvider);
-    ref.invalidate(featuresDraftProvider);
     ref.read(restartNeededProvider.notifier).mark();
-    Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _close() async {
@@ -175,7 +176,7 @@ class _ConfigEditorDialogState extends ConsumerState<ConfigEditorDialog> {
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent ||
         event.logicalKey != LogicalKeyboardKey.tab ||
-        HardwareKeyboard.instance.isShiftPressed) {
+        _modifierHeld()) {
       return KeyEventResult.ignored;
     }
     final sel = _controller.selection;
@@ -184,6 +185,14 @@ class _ConfigEditorDialogState extends ConsumerState<ConfigEditorDialog> {
       _controller.value = _controller.value.replaced(sel, '  ');
     });
     return KeyEventResult.handled;
+  }
+
+  static bool _modifierHeld() {
+    final k = HardwareKeyboard.instance;
+    return k.isShiftPressed ||
+        k.isControlPressed ||
+        k.isAltPressed ||
+        k.isMetaPressed;
   }
 
   @override

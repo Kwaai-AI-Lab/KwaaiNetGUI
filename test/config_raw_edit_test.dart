@@ -11,6 +11,28 @@ import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
 import 'package:kwaainet_gui/src/ui/widgets/config_editor_dialog.dart';
 import 'package:kwaainet_gui/src/ui/widgets/kwaai_button.dart';
 
+/// Seeds the settings draft the way the always-mounted Network and
+/// Contribute tabs do.
+class _SeedingTab extends ConsumerWidget {
+  const _SeedingTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(featuresProvider)
+        .when(
+          loading: () => const SizedBox.shrink(),
+          error: (e, _) => Text('$e'),
+          data: (snapshot) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              ref.read(featuresDraftProvider.notifier).seed(snapshot);
+            });
+            return const SizedBox.shrink();
+          },
+        );
+  }
+}
+
 final _theme = buildKwaaiTheme(ThemeVariantKey.kwaai, Brightness.dark);
 
 void main() {
@@ -48,6 +70,14 @@ void main() {
     expect(ConfigFile.readRaw(), text);
     expect(File('${ConfigFile.path}.tmp').existsSync(), isFalse);
   });
+
+  test('writeRaw writes through a symlinked config.yaml', () {
+    final real = File('${home.path}/real.yaml')..writeAsStringSync('a: 1\n');
+    Link(ConfigFile.path).createSync(real.path);
+    ConfigFile.writeRaw('a: 2\n');
+    expect(FileSystemEntity.isLinkSync(ConfigFile.path), isTrue);
+    expect(real.readAsStringSync(), 'a: 2\n');
+  }, skip: Platform.isWindows);
 
   testWidgets('saving refuses a file changed on disk meanwhile', (
     tester,
@@ -173,6 +203,52 @@ void main() {
       contrast.abs() > 3 || 1 / contrast > 3,
       isTrue,
       reason: 'fg $fg on bg $bg',
+    );
+  });
+
+  testWidgets('after Save the settings form holds the new values', (
+    tester,
+  ) async {
+    File(ConfigFile.path).writeAsStringSync('port: 1111\n');
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: _theme,
+          home: Scaffold(
+            body: Column(
+              children: [
+                const _SeedingTab(),
+                Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showConfigEditor(context),
+                    child: const Text('open'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(featuresDraftProvider)?.port, 1111);
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'port: 2222\n');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final onDisk = container.read(featuresProvider).valueOrNull!;
+    expect(onDisk.port, 2222);
+    expect(container.read(featuresDraftProvider)?.port, 2222);
+    expect(
+      container.read(featuresDraftProvider.notifier).isDirty(onDisk),
+      isFalse,
     );
   });
 }
