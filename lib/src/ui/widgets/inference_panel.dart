@@ -143,7 +143,10 @@ class _Header extends StatelessWidget {
           Row(
             children: [
               const Expanded(child: KwaaiHeading('Inference')),
-              if (log.running)
+              if (log.startedAt != null && log.eventsRequested)
+                _RunStats(log: log),
+              if (log.running) ...[
+                const SizedBox(width: 8),
                 SizedBox(
                   width: 10,
                   height: 10,
@@ -152,6 +155,7 @@ class _Header extends StatelessWidget {
                     color: context.kwaai.accentPrimary,
                   ),
                 ),
+              ],
             ],
           ),
           if (subtitle != null) ...[
@@ -185,6 +189,77 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// Elapsed time, tokens and decode rate: one readout for the live run and
+/// the finished one, so the two can never disagree.
+///
+/// Stateful only for the clock: while running nothing else would rebuild
+/// it during a long silent prefill.
+class _RunStats extends StatefulWidget {
+  const _RunStats({required this.log});
+
+  final InferenceRunLog log;
+
+  @override
+  State<_RunStats> createState() => _RunStatsState();
+}
+
+class _RunStatsState extends State<_RunStats> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(_RunStats oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncTimer();
+  }
+
+  void _syncTimer() {
+    if (widget.log.running) {
+      _tick ??= Timer.periodic(
+        const Duration(milliseconds: 100),
+        (_) => setState(() {}),
+      );
+    } else {
+      _tick?.cancel();
+      _tick = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final log = widget.log;
+    // The daemon's duration once it has one; the local clock until then.
+    final elapsed =
+        log.finishedMs ??
+        DateTime.now().difference(log.startedAt!).inMilliseconds;
+    return Text(
+      formatRunStats(
+        elapsedMs: elapsed,
+        tokens: log.tokenCount,
+        tokensPerSecond: log.tokensPerSecond,
+      ),
+      maxLines: 1,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        fontFamily: kwaaiMonoFamily,
+        fontFamilyFallback: kwaaiMonoFallback,
+        fontSize: 11,
+      ),
+    );
+  }
+}
+
 /// The pinned route, one row per hop.
 class _ChainView extends StatelessWidget {
   const _ChainView({required this.log});
@@ -194,25 +269,16 @@ class _ChainView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dim = Theme.of(context).colorScheme.onSurfaceVariant;
-    final label = Theme.of(
-      context,
-    ).textTheme.labelSmall?.copyWith(color: dim, letterSpacing: 0.6);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'CHAIN · ${log.chain.length} hop${log.chain.length == 1 ? '' : 's'}',
-                  style: label,
-                ),
-              ),
-              if (log.tokensPerSecond != null)
-                Text(formatTokensPerSecond(log.tokensPerSecond!), style: label),
-            ],
+          Text(
+            'CHAIN · ${log.chain.length} hop${log.chain.length == 1 ? '' : 's'}',
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: dim, letterSpacing: 0.6),
           ),
           const SizedBox(height: 6),
           for (final hop in log.chain)
@@ -326,7 +392,6 @@ class _EventLog extends StatelessWidget {
     final rows = collapseEvents(
       log.events,
       condensed: !log.running && log.sawComplete,
-      tokensPerSecond: log.tokensPerSecond,
     );
 
     return ListView.builder(

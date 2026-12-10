@@ -176,14 +176,54 @@ void main() {
     /// fast decode as a crawl.
     test('tok/s counts decode tokens only, from the prefill onward', () async {
       notifier().startRun();
-      pb.InferenceEvent tok(int ms) => _event(
-        pb.InferencePhase.INFERENCE_PHASE_TOKEN_SAMPLED,
-        elapsedMs: ms,
-      );
-      await feed([tok(60000)]);
+      final ctrl = StreamController<pb.InferenceEvent>();
+      notifier().ingest(ctrl.stream);
+      Future<void> tok(int ms) async {
+        ctrl.add(
+          _event(
+            pb.InferencePhase.INFERENCE_PHASE_TOKEN_SAMPLED,
+            elapsedMs: ms,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+
+      await tok(60000);
       expect(log().tokensPerSecond, isNull);
-      await feed([tok(60250), tok(60500), tok(60750), tok(61000)]);
+      for (final ms in [60250, 60500, 60750, 61000]) {
+        await tok(ms);
+      }
       expect(log().tokensPerSecond, closeTo(4.0, 1e-9));
+      expect(log().tokenCount, 5);
+      expect(log().finishedMs, isNull);
+      await ctrl.close();
+    });
+
+    /// The daemon's totals are authoritative once the run completes.
+    test('completion fixes the token count and duration', () async {
+      notifier().startRun();
+      await feed([
+        _event(pb.InferencePhase.INFERENCE_PHASE_TOKEN_SAMPLED, elapsedMs: 10),
+        _event(
+          pb.InferencePhase.INFERENCE_PHASE_COMPLETE,
+          elapsedMs: 217400,
+          durationMs: 217400,
+        )..tokenIndex = 736,
+      ]);
+      expect(log().tokenCount, 736);
+      expect(log().finishedMs, 217400);
+    });
+
+    test('a cancelled run freezes its stats', () async {
+      notifier().startRun();
+      final ctrl = StreamController<pb.InferenceEvent>();
+      notifier().ingest(ctrl.stream);
+      ctrl.add(_event(pb.InferencePhase.INFERENCE_PHASE_TOKEN_SAMPLED));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      notifier().endRun();
+      expect(log().running, isFalse);
+      expect(log().tokenCount, 1);
+      expect(log().finishedMs, isNotNull);
     });
 
     test('a closed stream ends the run', () async {

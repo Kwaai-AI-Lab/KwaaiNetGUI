@@ -630,7 +630,7 @@ void main() {
       expect(rows.last.detail, '→ 13 peers, 32/32 blocks');
     });
 
-    test('the done row reports tok/s, not the elapsed time again', () {
+    test('the done row leaves the stats to the header', () {
       final done = pb.InferenceEvent()
         ..phase = pb.InferencePhase.INFERENCE_PHASE_COMPLETE
         ..elapsedMs = Int64(217400)
@@ -638,11 +638,15 @@ void main() {
         ..tokenIndex = 736
         ..message = 'eos';
 
+      expect(collapseEvents([done]).single.detail, 'eos');
+    });
+
+    test('run stats read time, tokens and rate', () {
       expect(
-        collapseEvents([done], tokensPerSecond: 4.04).single.detail,
-        '736 tokens · 4.0 tok/s (eos)',
+        formatRunStats(elapsedMs: 217400, tokens: 736, tokensPerSecond: 4.04),
+        '217.4s · 736 tokens · 4.0 tok/s',
       );
-      expect(collapseEvents([done]).single.detail, '736 tokens (eos)');
+      expect(formatRunStats(elapsedMs: 900, tokens: 1), '0.9s · 1 token');
     });
 
     /// A newer daemon may send a phase this build has no case for; it

@@ -125,13 +125,9 @@ String _failureLabel(pb.HopFailure f) => switch (f) {
 /// With `condensed` set (a run that finished with a response), the rows
 /// are additionally passed through [_condense], which trades the
 /// per-token detail for brevity now that there is nothing left to watch.
-///
-/// [tokensPerSecond] is the run's decode rate, shown on the `done` row; the
-/// elapsed column there already gives the total time.
 List<LogRow> collapseEvents(
   List<pb.InferenceEvent> events, {
   bool condensed = false,
-  double? tokensPerSecond,
 }) {
   final rows = <LogRow>[];
   final byKey = <String, LogRow>{};
@@ -305,7 +301,7 @@ List<LogRow> collapseEvents(
             key: 'e:${rows.length}',
             elapsedMs: ms,
             label: _label(e),
-            detail: _detail(e, tokensPerSecond),
+            detail: _detail(e),
             outcome: switch (e.phase) {
               pb.InferencePhase.INFERENCE_PHASE_PATH_REBUILD =>
                 RowOutcome.failed,
@@ -374,7 +370,7 @@ String _label(pb.InferenceEvent e) => switch (e.phase) {
 };
 
 /// The descriptive column for a non-hop, non-dial phase.
-String _detail(pb.InferenceEvent e, [double? tokensPerSecond]) {
+String _detail(pb.InferenceEvent e) {
   switch (e.phase) {
     case pb.InferencePhase.INFERENCE_PHASE_RESOLVED:
       return e.hasTotalBlocks() ? '${e.totalBlocks} blocks' : e.model;
@@ -396,16 +392,24 @@ String _detail(pb.InferenceEvent e, [double? tokensPerSecond]) {
       final ms = e.hasDurationMs() ? '  ${e.durationMs.round()}ms' : '';
       return '#${e.hasTokenIndex() ? e.tokenIndex : 0}$ms';
     case pb.InferencePhase.INFERENCE_PHASE_COMPLETE:
-      final n = e.hasTokenIndex() ? e.tokenIndex : 0;
-      final rate = tokensPerSecond == null
-          ? ''
-          : ' · ${formatTokensPerSecond(tokensPerSecond)}';
-      return '$n tokens$rate${e.message.isEmpty ? '' : ' (${e.message})'}';
+      // Time, tokens and rate are the header's run stats; only the stop
+      // reason is left to say here.
+      return e.message;
     default:
       return e.message.isEmpty ? e.phase.name : e.message;
   }
 }
 
-/// `3.4 tok/s`; one decimal below 100, where the decimal still carries signal.
-String formatTokensPerSecond(double r) =>
-    '${r >= 100 ? r.round() : r.toStringAsFixed(1)} tok/s';
+/// The run's stats line, e.g. `217.4s · 736 tokens · 3.4 tok/s`; the rate
+/// is left off until there is one.
+String formatRunStats({
+  required int elapsedMs,
+  required int tokens,
+  double? tokensPerSecond,
+}) {
+  final rate = tokensPerSecond == null
+      ? ''
+      : ' · ${tokensPerSecond >= 100 ? tokensPerSecond.round() : tokensPerSecond.toStringAsFixed(1)} tok/s';
+  return '${(elapsedMs / 1000).toStringAsFixed(1)}s · '
+      '$tokens token${tokens == 1 ? '' : 's'}$rate';
+}
