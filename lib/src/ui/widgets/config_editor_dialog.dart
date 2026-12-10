@@ -6,6 +6,7 @@ import '../../daemon/config_file.dart';
 import '../../daemon/features_state.dart';
 import '../theme/kwaai_theme.dart';
 import 'kwaai_button.dart';
+import 'kwaai_heading.dart';
 
 /// Open the raw config.yaml editor.
 Future<void> showConfigEditor(BuildContext context) => showDialog<void>(
@@ -13,6 +14,56 @@ Future<void> showConfigEditor(BuildContext context) => showDialog<void>(
   barrierDismissible: false,
   builder: (_) => const ConfigEditorDialog(),
 );
+
+/// Where this app's config.yaml lives, and a way to edit it as text.
+/// [external] disables editing: that daemon may read another file.
+class ConfigFileSection extends StatelessWidget {
+  const ConfigFileSection({super.key, required this.external});
+
+  final bool external;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const KwaaiHeading('Configuration file'),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: SelectableText(
+                ConfigFile.path,
+                style: muted?.copyWith(
+                  fontFamily: kwaaiMonoFamily,
+                  fontFamilyFallback: kwaaiMonoFallback,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            KwaaiButton(
+              label: 'Edit Config…',
+              icon: Icons.edit_note,
+              onPressed: external ? null : () => showConfigEditor(context),
+            ),
+          ],
+        ),
+        if (external) ...[
+          const SizedBox(height: 8),
+          Text(
+            'The service is managed externally, so it may not read this '
+            'file. Edit the config wherever its supervisor points it.',
+            style: muted,
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 /// Edits config.yaml as text. Saving refreshes the settings tabs from disk
 /// and asks for a restart, the same as Apply does.
@@ -55,7 +106,11 @@ class _ConfigEditorDialogState extends ConsumerState<ConfigEditorDialog> {
       _original = '';
       _error = 'Could not read ${ConfigFile.path}: $e';
     }
-    _controller.text = _original;
+    // Caret at the start, so the field opens scrolled to the top.
+    _controller.value = TextEditingValue(
+      text: _original,
+      selection: const TextSelection.collapsed(offset: 0),
+    );
     _changedOnDisk = false;
   }
 

@@ -9,6 +9,7 @@ import 'package:kwaainet_gui/src/daemon/features_state.dart';
 import 'package:kwaainet_gui/src/daemon/paths.dart';
 import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
 import 'package:kwaainet_gui/src/ui/widgets/config_editor_dialog.dart';
+import 'package:kwaainet_gui/src/ui/widgets/kwaai_button.dart';
 
 final _theme = buildKwaaiTheme(ThemeVariantKey.kwaai, Brightness.dark);
 
@@ -110,5 +111,68 @@ void main() {
     expect(File(ConfigFile.path).readAsStringSync(), 'port: 2\n');
     expect(container.read(restartNeededProvider), isTrue);
     expect(find.byType(ConfigEditorDialog), findsNothing);
+  });
+
+  testWidgets('opens with the caret at the top of the file', (tester) async {
+    File(ConfigFile.path).writeAsStringSync('a: 1\nb: 2\n');
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: _theme,
+          home: const Scaffold(body: ConfigEditorDialog()),
+        ),
+      ),
+    );
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(
+      field.controller!.selection,
+      const TextSelection.collapsed(offset: 0),
+    );
+  });
+
+  for (final external in [false, true]) {
+    testWidgets('Edit Config… enabled=${!external} when external=$external', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme,
+          home: Scaffold(body: ConfigFileSection(external: external)),
+        ),
+      );
+      final button = tester.widget<KwaaiButton>(find.byType(KwaaiButton));
+      expect(button.onPressed == null, external);
+      expect(
+        find.textContaining('managed externally'),
+        external ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  testWidgets('a secondary button keeps readable contrast in dark mode', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _theme,
+        home: Scaffold(
+          body: KwaaiButton(
+            label: 'Cancel',
+            variant: KwaaiButtonVariant.secondary,
+            onPressed: () {},
+          ),
+        ),
+      ),
+    );
+    final style = tester.widget<FilledButton>(find.byType(FilledButton)).style!;
+    final bg = style.backgroundColor!.resolve({})!;
+    final fg = style.foregroundColor!.resolve({})!;
+    final contrast =
+        (fg.computeLuminance() + 0.05) / (bg.computeLuminance() + 0.05);
+    expect(
+      contrast.abs() > 3 || 1 / contrast > 3,
+      isTrue,
+      reason: 'fg $fg on bg $bg',
+    );
   });
 }

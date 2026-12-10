@@ -47,7 +47,9 @@ class KwaaiButton extends StatelessWidget {
         bg = ext.buttonDestructive;
         fg = Colors.white;
       case KwaaiButtonVariant.secondary:
-        bg = const Color(0xFFEFEFEF);
+        // A fixed light fill under onSurface text vanishes in dark mode.
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        bg = dark ? const Color(0xFF4A4A4C) : const Color(0xFFEFEFEF);
         fg = scheme.onSurface;
     }
 

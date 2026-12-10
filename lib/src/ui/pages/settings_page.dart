@@ -177,7 +177,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             ),
           ),
           const SizedBox(height: 12),
-          const _FeatureCard(child: _ConfigFileSection()),
+          _FeatureCard(
+            child: ConfigFileSection(
+              // An external daemon's KWAAINET_HOME is its supervisor's.
+              external: widget.settings.mode == DaemonMode.external,
+            ),
+          ),
           const SizedBox(height: 12),
           _FeatureCard(
             child: Column(
@@ -1146,43 +1151,6 @@ class _DaemonSourcePickerState extends State<_DaemonSourcePicker> {
 /// Shown only when this instance runs against a project-local sandbox rather
 /// than `~/.kwaainet`. Without it, two GUIs look identical, behave
 /// differently, and nothing on screen says why.
-/// Where this app's config.yaml lives, and a way to edit it as text.
-class _ConfigFileSection extends StatelessWidget {
-  const _ConfigFileSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const KwaaiHeading('Configuration file'),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: SelectableText(
-                ConfigFile.path,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: kwaaiMonoFamily,
-                  fontFamilyFallback: kwaaiMonoFallback,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            KwaaiButton(
-              label: 'Edit Config…',
-              icon: Icons.edit_note,
-              onPressed: () => showConfigEditor(context),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
 class _SandboxNote extends StatelessWidget {
   const _SandboxNote();
 
