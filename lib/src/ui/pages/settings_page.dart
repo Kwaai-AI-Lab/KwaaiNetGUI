@@ -23,6 +23,7 @@ import '../theme/theme_controller.dart';
 import '../theme/theme_variants.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/branded_title.dart';
+import '../widgets/config_editor_dialog.dart';
 import '../widgets/kwaai_button.dart';
 import '../widgets/kwaai_dropdown.dart';
 import '../widgets/kwaai_heading.dart';
@@ -175,6 +176,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          const _FeatureCard(child: _ConfigFileSection()),
           const SizedBox(height: 12),
           _FeatureCard(
             child: Column(
@@ -877,9 +880,8 @@ class ChoiceRow<T> extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
             ),
           ),
           const SizedBox(width: 6),
@@ -1144,6 +1146,43 @@ class _DaemonSourcePickerState extends State<_DaemonSourcePicker> {
 /// Shown only when this instance runs against a project-local sandbox rather
 /// than `~/.kwaainet`. Without it, two GUIs look identical, behave
 /// differently, and nothing on screen says why.
+/// Where this app's config.yaml lives, and a way to edit it as text.
+class _ConfigFileSection extends StatelessWidget {
+  const _ConfigFileSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const KwaaiHeading('Configuration file'),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: SelectableText(
+                ConfigFile.path,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: kwaaiMonoFamily,
+                  fontFamilyFallback: kwaaiMonoFallback,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            KwaaiButton(
+              label: 'Edit Config…',
+              icon: Icons.edit_note,
+              onPressed: () => showConfigEditor(context),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _SandboxNote extends StatelessWidget {
   const _SandboxNote();
 

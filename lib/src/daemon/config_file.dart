@@ -521,6 +521,35 @@ class ConfigFile {
     _log('wrote ${f.path}');
   }
 
+  /// config.yaml verbatim, or '' when it does not exist yet.
+  static String readRaw() {
+    final f = File(path);
+    return f.existsSync() ? f.readAsStringSync() : '';
+  }
+
+  /// Why [text] cannot be saved as config.yaml, or null when it can.
+  static String? validateRaw(String text) {
+    try {
+      if (loadYaml(text) is! YamlMap) {
+        return 'The top level must be a mapping of keys to values.';
+      }
+    } on YamlException catch (e) {
+      return e.toString();
+    }
+    return null;
+  }
+
+  /// Replace config.yaml with [text] via a sibling temp file and a rename,
+  /// so a failed write never leaves the daemon a half-written config.
+  static void writeRaw(String text) {
+    final dir = Directory(KwaainetPaths.home);
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    final tmp = File('$path.tmp');
+    tmp.writeAsStringSync(text, flush: true);
+    tmp.renameSync(path);
+    _log('wrote ${File(path).path} (raw edit)');
+  }
+
   static bool _has(YamlEditor editor, List<String> keyPath) {
     try {
       editor.parseAt(keyPath);
