@@ -74,6 +74,9 @@ class InferenceRunLog {
     this.droppedFromFront = 0,
     this.startedAt,
     this.eventsRequested = true,
+    this.tokensPerSecond,
+    this.tokenCount = 0,
+    this.finishedMs,
   });
 
   /// Most recent events, oldest first, capped at [kMaxInferenceEvents].
@@ -125,6 +128,17 @@ class InferenceRunLog {
   /// labels instead of showing the previous run's log as current.
   final bool eventsRequested;
 
+  /// Decode throughput: tokens after the prefill over the time since it.
+  /// Prefill is excluded because it can take minutes and would swamp the rate.
+  final double? tokensPerSecond;
+
+  /// Tokens sampled so far; the daemon's own total once the run completes.
+  final int tokenCount;
+
+  /// The run's final duration: the daemon's on completion, the local clock's
+  /// when cancelled or failed. Null while running.
+  final int? finishedMs;
+
   InferenceRunLog copyWith({
     List<pb.InferenceEvent>? events,
     List<InferenceHopView>? chain,
@@ -139,6 +153,9 @@ class InferenceRunLog {
     int? droppedFromFront,
     DateTime? startedAt,
     bool? eventsRequested,
+    double? tokensPerSecond,
+    int? tokenCount,
+    int? finishedMs,
   }) => InferenceRunLog(
     events: events ?? this.events,
     chain: chain ?? this.chain,
@@ -153,6 +170,9 @@ class InferenceRunLog {
     droppedFromFront: droppedFromFront ?? this.droppedFromFront,
     startedAt: startedAt ?? this.startedAt,
     eventsRequested: eventsRequested ?? this.eventsRequested,
+    tokensPerSecond: tokensPerSecond ?? this.tokensPerSecond,
+    tokenCount: tokenCount ?? this.tokenCount,
+    finishedMs: finishedMs ?? this.finishedMs,
   );
 }
 
@@ -180,6 +200,13 @@ class InferenceEventsNotifier extends Notifier<InferenceRunLog> {
   String _sessionId = '';
   int _totalBlocks = 0;
   int _dropped = 0;
+  // Decode-rate baseline: elapsed ms of the first sampled token, and how
+  // many tokens followed it. Tracked here because the log itself is trimmed.
+  int? _firstTokenMs;
+  int _lastTokenMs = 0;
+  int _decodeTokens = 0;
+  int? _completeTokens;
+  int? _finishedMs;
 
   @override
   InferenceRunLog build() {
@@ -217,6 +244,19 @@ class InferenceEventsNotifier extends Notifier<InferenceRunLog> {
     _sessionId = '';
     _totalBlocks = 0;
     _dropped = 0;
+    _firstTokenMs = null;
+    _lastTokenMs = 0;
+    _decodeTokens = 0;
+    _completeTokens = null;
+    _finishedMs = null;
+  }
+
+  double? get _tokensPerSecond {
+    final first = _firstTokenMs;
+    if (first == null || _decodeTokens == 0 || _lastTokenMs <= first) {
+      return null;
+    }
+    return _decodeTokens * 1000 / (_lastTokenMs - first);
   }
 
   /// Consume a run's event stream. Ends the run when it closes or errors.
@@ -266,8 +306,20 @@ class InferenceEventsNotifier extends Notifier<InferenceRunLog> {
         }
       case pb.InferencePhase.INFERENCE_PHASE_HOP_FAILED:
         if (e.hasBlockStart()) _hopStatus[e.blockStart] = HopStatus.failed;
+      case pb.InferencePhase.INFERENCE_PHASE_TOKEN_SAMPLED:
+        final ms = e.elapsedMs.toInt();
+        if (_firstTokenMs == null) {
+          _firstTokenMs = ms;
+        } else {
+          _decodeTokens++;
+        }
+        _lastTokenMs = ms;
       case pb.InferencePhase.INFERENCE_PHASE_COMPLETE:
         _sawComplete = true;
+        if (e.hasTokenIndex()) _completeTokens = e.tokenIndex;
+        _finishedMs = e.hasDurationMs()
+            ? e.durationMs.round()
+            : e.elapsedMs.toInt();
       default:
         break;
     }
@@ -278,6 +330,12 @@ class InferenceEventsNotifier extends Notifier<InferenceRunLog> {
   void endRun() {
     _sub?.cancel();
     _sub = null;
+    // A cancelled or failed run never sees COMPLETE: stop the clock here so
+    // its stats freeze at the moment it ended instead of ticking on.
+    final started = state.startedAt;
+    if (started != null) {
+      _finishedMs ??= DateTime.now().difference(started).inMilliseconds;
+    }
     _publish(running: false);
     _bumpTimer?.cancel();
     _bumpTimer = null;
@@ -307,6 +365,10 @@ class InferenceEventsNotifier extends Notifier<InferenceRunLog> {
       droppedFromFront: _dropped,
       startedAt: state.startedAt,
       eventsRequested: state.eventsRequested,
+      tokensPerSecond: _tokensPerSecond,
+      tokenCount:
+          _completeTokens ?? (_firstTokenMs == null ? 0 : _decodeTokens + 1),
+      finishedMs: _finishedMs,
     );
   }
 

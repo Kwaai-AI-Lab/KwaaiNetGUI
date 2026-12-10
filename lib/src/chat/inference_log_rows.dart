@@ -392,12 +392,24 @@ String _detail(pb.InferenceEvent e) {
       final ms = e.hasDurationMs() ? '  ${e.durationMs.round()}ms' : '';
       return '#${e.hasTokenIndex() ? e.tokenIndex : 0}$ms';
     case pb.InferencePhase.INFERENCE_PHASE_COMPLETE:
-      final n = e.hasTokenIndex() ? e.tokenIndex : 0;
-      final total = e.hasDurationMs()
-          ? ' · ${(e.durationMs / 1000).toStringAsFixed(1)}s'
-          : '';
-      return '$n tokens$total${e.message.isEmpty ? '' : ' (${e.message})'}';
+      // Time, tokens and rate are the header's run stats; only the stop
+      // reason is left to say here.
+      return e.message;
     default:
       return e.message.isEmpty ? e.phase.name : e.message;
   }
+}
+
+/// The run's stats line, e.g. `217.4s · 736 tokens · 3.4 tok/s`; the rate
+/// is left off until there is one.
+String formatRunStats({
+  required int elapsedMs,
+  required int tokens,
+  double? tokensPerSecond,
+}) {
+  final rate = tokensPerSecond == null
+      ? ''
+      : ' · ${tokensPerSecond >= 100 ? tokensPerSecond.round() : tokensPerSecond.toStringAsFixed(1)} tok/s';
+  return '${(elapsedMs / 1000).toStringAsFixed(1)}s · '
+      '$tokens token${tokens == 1 ? '' : 's'}$rate';
 }
