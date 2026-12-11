@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../settings.dart';
 import 'chat_history.dart';
 import 'chat_message.dart';
+import 'conversation_cache_state.dart';
 import 'generated/kwaai.pb.dart' as pb;
 import 'inference_events_state.dart';
 import 'kwaai_rpc_client.dart';
@@ -26,30 +27,56 @@ String _elide(String s, {int maxLen = 240, int headTail = 110}) {
   return '$head … [${flat.length} chars] … $tail';
 }
 
-/// The conversation to send for [prompt]: [systemPrompt] if any, the newest
-/// [exchanges] earlier exchanges that got an answer, then [prompt]. A failed
-/// or empty answer drops its question too, so turns always alternate.
+/// Transcript indices of the exchanges worth sending: a failed or empty
+/// answer drops its question too, so turns always alternate.
+List<int> _sendableExchanges(List<ChatMessage> prior) => [
+  for (var i = 0; i + 1 < prior.length; i += 2)
+    if (prior[i].role == 'user' &&
+        prior[i + 1].role == 'assistant' &&
+        prior[i + 1].error == null &&
+        !prior[i + 1].streaming &&
+        prior[i + 1].text.isNotEmpty)
+      i,
+];
+
+/// Transcript index the context window starts at, moved on from [from] only
+/// once more than [exchanges] follow it, to leave ceil([exchanges]/2).
+int contextWindowStart(
+  List<ChatMessage> prior, {
+  int from = 0,
+  int exchanges = defaultContextExchanges,
+}) {
+  if (from > prior.length) from = 0;
+  from -= from % 2;
+  final after = _sendableExchanges(prior).where((i) => i >= from).toList();
+  final limit = exchanges < 0 ? 0 : exchanges;
+  if (after.length <= limit) return from;
+  final keep = (limit + 1) ~/ 2;
+  return keep == 0 ? prior.length : after[after.length - keep];
+}
+
+/// The conversation to send for [prompt]: [systemPrompt] if any, the
+/// sendable exchanges in the window (see [contextWindowStart]), then [prompt].
 List<pb.ChatTurn> conversationTurns(
   List<ChatMessage> prior,
   String prompt, {
   String systemPrompt = '',
   int exchanges = defaultContextExchanges,
+  int windowStart = 0,
 }) {
-  final pairs = <List<pb.ChatTurn>>[];
-  for (var i = 0; i + 1 < prior.length; i += 2) {
-    final (q, a) = (prior[i], prior[i + 1]);
-    if (q.role != 'user' || a.role != 'assistant') continue;
-    if (a.error != null || a.streaming || a.text.isEmpty) continue;
-    pairs.add([
-      pb.ChatTurn(role: 'user', content: q.text),
-      pb.ChatTurn(role: 'assistant', content: a.text),
-    ]);
-  }
-  final kept = pairs.skip(pairs.length - exchanges.clamp(0, pairs.length));
+  final start = contextWindowStart(
+    prior,
+    from: windowStart,
+    exchanges: exchanges,
+  );
   return [
     if (systemPrompt.trim().isNotEmpty)
       pb.ChatTurn(role: 'system', content: systemPrompt),
-    for (final pair in kept) ...pair,
+    for (final i in _sendableExchanges(prior))
+      if (i >= start) ...[
+        pb.ChatTurn(role: 'user', content: prior[i].text),
+        pb.ChatTurn(role: 'assistant', content: prior[i + 1].text),
+      ],
     pb.ChatTurn(role: 'user', content: prompt),
   ];
 }
@@ -95,6 +122,9 @@ class ChatTranscriptNotifier
 
   /// Only the main Chat tab keeps a history.
   bool get _keepsHistory => _path == ChatPath.shardRun;
+
+  /// Sticky context-window start per conversation id ('' when it has none).
+  final _windowStarts = <String, int>{};
 
   /// How long token arrivals are coalesced before the UI rebuilds.
   ///
@@ -150,6 +180,12 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     _slowSub?.cancel();
     _slowSub = null;
     ref.read(chatSlowNoticeProvider(_path).notifier).state = null;
+    _clearCacheDecision();
+  }
+
+  void _clearCacheDecision() {
+    if (_path != ChatPath.shardRun) return;
+    ref.read(chatCacheDecisionProvider.notifier).state = null;
   }
 
   /// Stop the panel's spinner on every path that ends a run; a run sent
@@ -166,20 +202,31 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     if (prompt.trim().isEmpty) return;
     if (_sub != null) return; // ignore overlapping sends
     _log('[${_path.name}] > $prompt');
-    final messages = conversationTurns(
-      state,
-      prompt,
-      systemPrompt: ref.read(systemPromptProvider),
-      exchanges: ref.read(contextExchangesProvider),
-    );
-    final user = ChatMessage(role: 'user', text: prompt);
-    final assistant = ChatMessage(role: 'assistant', text: '', streaming: true);
-    state = [...state, user, assistant];
     if (_keepsHistory && ref.read(activeConversationIdProvider) == null) {
       ref.read(activeConversationIdProvider.notifier).state = DateTime.now()
           .microsecondsSinceEpoch
           .toString();
     }
+    final conversationId = _keepsHistory
+        ? ref.read(activeConversationIdProvider)
+        : null;
+    final exchanges = ref.read(contextExchangesProvider);
+    final windowStart = contextWindowStart(
+      state,
+      from: _windowStarts[conversationId ?? ''] ?? 0,
+      exchanges: exchanges,
+    );
+    _windowStarts[conversationId ?? ''] = windowStart;
+    final messages = conversationTurns(
+      state,
+      prompt,
+      systemPrompt: ref.read(systemPromptProvider),
+      exchanges: exchanges,
+      windowStart: windowStart,
+    );
+    final user = ChatMessage(role: 'user', text: prompt);
+    final assistant = ChatMessage(role: 'assistant', text: '', streaming: true);
+    state = [...state, user, assistant];
     _persist();
     _lastSave = DateTime.now();
     final client = ref.read(kwaaiRpcClientProvider);
@@ -217,6 +264,18 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       });
     }
 
+    // The first report of a run is the decision, made before prefill.
+    var cacheReports = 0;
+    void onCache(pb.ConversationCache report) {
+      if (run != _run || conversationId == null) return;
+      ref
+          .read(conversationCacheProvider.notifier)
+          .record(conversationId, report);
+      if (cacheReports++ == 0 && assistant.text.isEmpty) {
+        ref.read(chatCacheDecisionProvider.notifier).state = report;
+      }
+    }
+
     final stream = switch (_path) {
       ChatPath.shardRun => client.chatStreamCancellable(
         prompt,
@@ -228,6 +287,8 @@ What a vast and fascinating topic! Here are some bullet points about the univers
             : null,
         onSlow: watchSlow,
         messages: messages,
+        conversationId: conversationId,
+        onCache: onCache,
       ),
       ChatPath.generateLocal => client.generateLocalCancellable(
         prompt,
@@ -238,6 +299,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     final completer = Completer<void>();
     _sub = stream.listen(
       (token) {
+        if (assistant.text.isEmpty) _clearCacheDecision();
         // The answer is visibly arriving; the watchdog stops ticking here,
         // so the last notice would otherwise stay up until the run ends.
         if (_slowSub != null) _clearSlow();
@@ -337,6 +399,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
   void newChat() {
     _abandon();
     state = [];
+    _windowStarts.remove('');
     if (_keepsHistory) {
       ref.read(activeConversationIdProvider.notifier).state = null;
     }
@@ -363,6 +426,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       ref.read(activeConversationIdProvider.notifier).state = null;
       _resetEvents();
     }
+    _windowStarts.remove(id);
     ref.read(chatHistoryProvider.notifier).remove(id);
   }
 

@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:fixnum/fixnum.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:kwaainet_gui/src/chat/chat_history.dart';
 import 'package:kwaainet_gui/src/chat/chat_message.dart';
 import 'package:kwaainet_gui/src/chat/chat_state.dart';
+import 'package:kwaainet_gui/src/chat/conversation_cache_state.dart';
 import 'package:kwaainet_gui/src/chat/generated/kwaai.pb.dart' as pb;
 import 'package:kwaainet_gui/src/chat/inference_events_state.dart';
 import 'package:kwaainet_gui/src/chat/kwaai_rpc_client.dart';
@@ -686,22 +689,167 @@ void main() {
           ['user:kept', 'assistant:yes', 'user:next']);
     });
 
-    test('only the newest exchanges are sent', () {
-      final prior = [
-        for (var i = 0; i < 15; i++) ...[
-          ChatMessage(role: 'user', text: 'q$i'),
-          ChatMessage(role: 'assistant', text: 'a$i'),
-        ],
-      ];
+    List<ChatMessage> exchanges(int n, {int from = 0}) => [
+          for (var i = from; i < from + n; i++) ...[
+            ChatMessage(role: 'user', text: 'q$i'),
+            ChatMessage(role: 'assistant', text: 'a$i'),
+          ],
+        ];
+
+    test('past the limit the window jumps to half of it', () {
+      final prior = exchanges(15);
       final turns = conversationTurns(prior, 'next');
-      expect(turns, hasLength(2 * defaultContextExchanges + 1));
-      expect(render(turns).first, 'user:q5');
+      expect(turns, hasLength(2 * (defaultContextExchanges ~/ 2) + 1));
+      expect(render(turns).first, 'user:q10');
       expect(render(turns).last, 'user:next');
 
       expect(render(conversationTurns(prior, 'next', exchanges: 1)),
           ['user:q14', 'assistant:a14', 'user:next']);
       expect(render(conversationTurns(prior, 'next', exchanges: 0)),
           ['user:next']);
+    });
+
+    test('the window start holds still until the limit is passed', () {
+      var start = 0;
+      final starts = <int>[];
+      for (var n = 0; n <= 12; n++) {
+        start = contextWindowStart(exchanges(n), from: start, exchanges: 4);
+        starts.add(start ~/ 2);
+      }
+      // Jumps at 5 exchanges to leave 2, then every third turn.
+      expect(starts, [0, 0, 0, 0, 0, 3, 3, 3, 6, 6, 6, 9, 9]);
+    });
+
+    test('an odd limit keeps ceil(limit/2) after a jump', () {
+      final start = contextWindowStart(exchanges(6), exchanges: 5);
+      expect(start ~/ 2, 3);
+    });
+
+    test('the prefix sent is identical between jumps', () {
+      var start = 0;
+      List<String> turnAt(int n) {
+        final prior = exchanges(n);
+        start = contextWindowStart(prior, from: start, exchanges: 4);
+        return render(
+            conversationTurns(prior, 'p$n', exchanges: 4, windowStart: start));
+      }
+
+      turnAt(5); // jumps here
+      final six = turnAt(6);
+      final seven = turnAt(7);
+      expect(six.first, 'user:q3');
+      expect(seven.take(6), six.take(6));
+      expect(turnAt(8).first, 'user:q6'); // and again here
+    });
+
+    test('a dropped exchange neither counts nor moves the start', () {
+      final prior = [
+        ...exchanges(3),
+        ChatMessage(role: 'user', text: 'failed'),
+        ChatMessage(
+          role: 'assistant',
+          text: '',
+          error: ChatError(code: 3, message: 'down'),
+        ),
+        ...exchanges(1, from: 3),
+      ];
+      expect(contextWindowStart(prior, exchanges: 4), 0);
+      expect(render(conversationTurns(prior, 'next', exchanges: 4)).first,
+          'user:q0');
+      // Five sendable exchanges: the start lands on a sendable one.
+      final more = [...prior, ...exchanges(1, from: 4)];
+      final start = contextWindowStart(more, exchanges: 4);
+      expect(more[start].text, 'q3');
+    });
+
+    test('a start past the transcript resets to the beginning', () {
+      expect(contextWindowStart(exchanges(2), from: 40, exchanges: 4), 0);
+    });
+
+    test('a send keeps the window start between turns, newChat resets it',
+        () async {
+      final client = _StubClient(const ['answer']);
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      container.read(contextExchangesProvider.notifier).state = 2;
+      final notifier =
+          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+
+      for (var i = 0; i < 5; i++) {
+        await notifier.send('q$i');
+      }
+      List<String> firsts() => [
+            for (final c in client.sentConversations) render(c).first,
+          ];
+      // Window of 2: jumps to leave 1 once 3 exchanges precede, then holds.
+      expect(firsts(), ['user:q0', 'user:q0', 'user:q0', 'user:q2', 'user:q2']);
+
+      notifier.newChat();
+      await notifier.send('fresh');
+      expect(render(client.sentConversations.last), ['user:fresh']);
+    });
+
+    test('cache reports are kept per conversation; the decision until a token',
+        () async {
+      final tokens = StreamController<String>();
+      final client = _ControlledClient(tokens.stream);
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final notifier =
+          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+
+      final done = notifier.send('hi');
+      await Future<void>.delayed(Duration.zero);
+      final id = container.read(activeConversationIdProvider)!;
+      final decision = pb.ConversationCache()
+        ..conversationId = id
+        ..state = pb.ConversationCache_State.MISS
+        ..prefillTokens = 2000;
+      client.onCache!(decision);
+      expect(container.read(chatCacheDecisionProvider), decision);
+      expect(container.read(conversationCacheProvider)[id], decision);
+
+      tokens.add('tok');
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(chatCacheDecisionProvider), isNull);
+
+      final last = pb.ConversationCache()
+        ..conversationId = id
+        ..state = pb.ConversationCache_State.MISS
+        ..cachedTokens = 2010
+        ..expiresAtUnixMs = Int64(123);
+      client.onCache!(last);
+      expect(container.read(chatCacheDecisionProvider), isNull);
+      expect(container.read(conversationCacheProvider)[id], last);
+
+      await tokens.close();
+      await done;
+    });
+
+    test('a send carries the active conversation id, new per chat', () async {
+      final client = _StubClient(const ['answer']);
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final notifier =
+          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+
+      await notifier.send('one');
+      await notifier.send('two');
+      final first = client.sentConversationIds[0];
+      expect(first, isNotNull);
+      expect(first, container.read(activeConversationIdProvider));
+      expect(client.sentConversationIds[1], first);
+
+      notifier.newChat();
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      await notifier.send('three');
+      expect(client.sentConversationIds[2], isNot(first));
     });
 
     test('a system prompt leads, and a blank one is left out', () {
