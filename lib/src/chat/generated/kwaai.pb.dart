@@ -475,6 +475,7 @@ enum ServerFrame_Body {
   ragIngest,
   ragDelete,
   dhtRecords,
+  conversationCache,
   notSet
 }
 
@@ -501,6 +502,7 @@ class ServerFrame extends $pb.GeneratedMessage {
     RagIngestReply? ragIngest,
     RagDeleteReply? ragDelete,
     DhtRecordsReply? dhtRecords,
+    ConversationCache? conversationCache,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -521,6 +523,7 @@ class ServerFrame extends $pb.GeneratedMessage {
     if (ragIngest != null) result.ragIngest = ragIngest;
     if (ragDelete != null) result.ragDelete = ragDelete;
     if (dhtRecords != null) result.dhtRecords = dhtRecords;
+    if (conversationCache != null) result.conversationCache = conversationCache;
     return result;
   }
 
@@ -551,14 +554,33 @@ class ServerFrame extends $pb.GeneratedMessage {
     24: ServerFrame_Body.ragIngest,
     25: ServerFrame_Body.ragDelete,
     26: ServerFrame_Body.dhtRecords,
+    29: ServerFrame_Body.conversationCache,
     0: ServerFrame_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ServerFrame',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
       createEmptyInstance: create)
-    ..oo(
-        0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26])
+    ..oo(0, [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      29
+    ])
     ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'id', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOM<PingReply>(10, _omitFieldNames ? '' : 'pong',
@@ -593,6 +615,8 @@ class ServerFrame extends $pb.GeneratedMessage {
         subBuilder: RagDeleteReply.create)
     ..aOM<DhtRecordsReply>(26, _omitFieldNames ? '' : 'dhtRecords',
         subBuilder: DhtRecordsReply.create)
+    ..aOM<ConversationCache>(29, _omitFieldNames ? '' : 'conversationCache',
+        subBuilder: ConversationCache.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -631,6 +655,7 @@ class ServerFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(29)
   ServerFrame_Body whichBody() => _ServerFrame_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -649,6 +674,7 @@ class ServerFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(29)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -876,6 +902,160 @@ class ServerFrame extends $pb.GeneratedMessage {
   void clearDhtRecords() => $_clearField(26);
   @$pb.TagNumber(26)
   DhtRecordsReply ensureDhtRecords() => $_ensure(17);
+
+  /// What a shard_run with a conversation_id did with the daemon's
+  /// conversation cache. Sent twice on the op id: when the cache
+  /// decision is made, before prefill, and just before Done. Never
+  /// sent without a conversation_id. Tags 27-28 are reserved by
+  /// parked branches.
+  @$pb.TagNumber(29)
+  ConversationCache get conversationCache => $_getN(18);
+  @$pb.TagNumber(29)
+  set conversationCache(ConversationCache value) => $_setField(29, value);
+  @$pb.TagNumber(29)
+  $core.bool hasConversationCache() => $_has(18);
+  @$pb.TagNumber(29)
+  void clearConversationCache() => $_clearField(29);
+  @$pb.TagNumber(29)
+  ConversationCache ensureConversationCache() => $_ensure(18);
+}
+
+/// Whether a shard_run resumed its conversation's session on the hops
+/// instead of re-processing the whole transcript.
+class ConversationCache extends $pb.GeneratedMessage {
+  factory ConversationCache({
+    $core.String? conversationId,
+    ConversationCache_State? state,
+    $core.int? cachedTokens,
+    $core.int? reusedTokens,
+    $core.int? prefillTokens,
+    $fixnum.Int64? expiresAtUnixMs,
+    $core.String? missReason,
+  }) {
+    final result = create();
+    if (conversationId != null) result.conversationId = conversationId;
+    if (state != null) result.state = state;
+    if (cachedTokens != null) result.cachedTokens = cachedTokens;
+    if (reusedTokens != null) result.reusedTokens = reusedTokens;
+    if (prefillTokens != null) result.prefillTokens = prefillTokens;
+    if (expiresAtUnixMs != null) result.expiresAtUnixMs = expiresAtUnixMs;
+    if (missReason != null) result.missReason = missReason;
+    return result;
+  }
+
+  ConversationCache._();
+
+  factory ConversationCache.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory ConversationCache.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'ConversationCache',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'conversationId')
+    ..aE<ConversationCache_State>(2, _omitFieldNames ? '' : 'state',
+        enumValues: ConversationCache_State.values)
+    ..aI(3, _omitFieldNames ? '' : 'cachedTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'reusedTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aI(5, _omitFieldNames ? '' : 'prefillTokens',
+        fieldType: $pb.PbFieldType.OU3)
+    ..aInt64(6, _omitFieldNames ? '' : 'expiresAtUnixMs')
+    ..aOS(7, _omitFieldNames ? '' : 'missReason')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConversationCache clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  ConversationCache copyWith(void Function(ConversationCache) updates) =>
+      super.copyWith((message) => updates(message as ConversationCache))
+          as ConversationCache;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static ConversationCache create() => ConversationCache._();
+  @$core.override
+  ConversationCache createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static ConversationCache getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<ConversationCache>(create);
+  static ConversationCache? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get conversationId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set conversationId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasConversationId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearConversationId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  ConversationCache_State get state => $_getN(1);
+  @$pb.TagNumber(2)
+  set state(ConversationCache_State value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasState() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearState() => $_clearField(2);
+
+  /// At the decision: tokens the cache held. Before Done: tokens now
+  /// cached for the next turn (0 when it cannot resume).
+  @$pb.TagNumber(3)
+  $core.int get cachedTokens => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set cachedTokens($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasCachedTokens() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearCachedTokens() => $_clearField(3);
+
+  /// Tokens the hops already held and were not sent again.
+  @$pb.TagNumber(4)
+  $core.int get reusedTokens => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set reusedTokens($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasReusedTokens() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearReusedTokens() => $_clearField(4);
+
+  /// Prompt tokens prefilled this turn.
+  @$pb.TagNumber(5)
+  $core.int get prefillTokens => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set prefillTokens($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasPrefillTokens() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearPrefillTokens() => $_clearField(5);
+
+  /// Earliest hop expiry, wall clock, from each hop's approximate idle
+  /// time left. Past it, the next turn will likely re-process everything.
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get expiresAtUnixMs => $_getI64(5);
+  @$pb.TagNumber(6)
+  set expiresAtUnixMs($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasExpiresAtUnixMs() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearExpiresAtUnixMs() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get missReason => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set missReason($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasMissReason() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearMissReason() => $_clearField(7);
 }
 
 /// Sent from client → server to abort an in-flight operation by id.
