@@ -8,8 +8,8 @@ const kCacheReprocessNoticeTokens = 512;
 /// How early before the daemon's expiry estimate the composer hint appears.
 const kCacheExpiryMargin = Duration(seconds: 5);
 
-/// Latest [pb.ConversationCache] report per conversation id. In memory only:
-/// the daemon's cache is losable, so a stale entry just means a missed hint.
+/// Final [pb.ConversationCache] report of each conversation's last completed
+/// run. In memory only: the daemon's cache is losable.
 class ConversationCacheNotifier
     extends Notifier<Map<String, pb.ConversationCache>> {
   @override
@@ -17,6 +17,12 @@ class ConversationCacheNotifier
 
   void record(String conversationId, pb.ConversationCache report) {
     state = {...state, conversationId: report};
+  }
+
+  /// Unknown state: no expiry, so no hint.
+  void forget(String conversationId) {
+    if (!state.containsKey(conversationId)) return;
+    state = {...state}..remove(conversationId);
   }
 }
 
@@ -26,10 +32,16 @@ final conversationCacheProvider =
       Map<String, pb.ConversationCache>
     >(ConversationCacheNotifier.new);
 
-/// The cache decision for the turn in flight, until its first token arrives.
-final chatCacheDecisionProvider = StateProvider<pb.ConversationCache?>(
-  (_) => null,
-);
+/// A cache report for the turn in flight; [firstTurn] when nothing preceded it.
+class CacheDecision {
+  const CacheDecision(this.report, {this.firstTurn = false});
+
+  final pb.ConversationCache report;
+  final bool firstTurn;
+}
+
+/// The latest cache report for the turn in flight, until its first token.
+final chatCacheDecisionProvider = StateProvider<CacheDecision?>((_) => null);
 
 /// Whether a cache reported to expire at [expiresAtUnixMs] is likely gone by
 /// [now]. Null (no estimate) is never expired.
@@ -52,6 +64,7 @@ int? cacheExpiryMs(pb.ConversationCache? report) {
 /// Status-bar line for a turn's cache decision, or null when not worth one.
 String? cacheDecisionLine(
   pb.ConversationCache d, {
+  bool firstTurn = false,
   int reprocessThreshold = kCacheReprocessNoticeTokens,
 }) {
   switch (d.state) {
@@ -61,6 +74,9 @@ String? cacheDecisionLine(
       return 'Reusing cached context (${_count(d.reusedTokens)} tokens)';
     default:
       if (d.prefillTokens < reprocessThreshold) return null;
+      if (firstTurn && d.state == pb.ConversationCache_State.NONE) {
+        return 'Processing conversation (${_count(d.prefillTokens)} tokens)…';
+      }
       return 'Re-processing conversation (${_count(d.prefillTokens)} tokens)…';
   }
 }

@@ -80,6 +80,23 @@ void main() {
         expect(cacheDecisionLine(d(s, prefill: 100)), isNull);
       }
     });
+
+    test('a first turn is processed, not re-processed', () {
+      expect(
+        cacheDecisionLine(
+          d(pb.ConversationCache_State.NONE, prefill: 4000),
+          firstTurn: true,
+        ),
+        'Processing conversation (4,000 tokens)…',
+      );
+      expect(
+        cacheDecisionLine(
+          d(pb.ConversationCache_State.MISS, prefill: 4000),
+          firstTurn: true,
+        ),
+        startsWith('Re-processing'),
+      );
+    });
   });
 
   test('cachePanelLine names the state and the counts', () {

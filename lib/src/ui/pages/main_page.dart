@@ -1041,12 +1041,14 @@ class _ChatSlowBar extends ConsumerWidget {
     final decision = path == ChatPath.shardRun
         ? ref.watch(chatCacheDecisionProvider)
         : null;
-    final cacheLine = decision == null ? null : cacheDecisionLine(decision);
+    final cacheLine = decision == null
+        ? null
+        : cacheDecisionLine(decision.report, firstTurn: decision.firstTurn);
     if (notice == null && cacheLine == null) return const SizedBox.shrink();
 
     final reusing =
-        decision?.state == pb.ConversationCache_State.HIT ||
-        decision?.state == pb.ConversationCache_State.PARTIAL;
+        decision?.report.state == pb.ConversationCache_State.HIT ||
+        decision?.report.state == pb.ConversationCache_State.PARTIAL;
     final warn = notice == null && reusing
         ? context.kwaai.semanticInfo
         : context.kwaai.statusTransitioning;

@@ -791,8 +791,30 @@ void main() {
       expect(render(client.sentConversations.last), ['user:fresh']);
     });
 
-    test('cache reports are kept per conversation; the decision until a token',
-        () async {
+    pb.ConversationCache report(
+      String id,
+      pb.ConversationCache_State state, {
+      int prefill = 0,
+      int reused = 0,
+      int cached = 0,
+      int? expires,
+    }) {
+      final r = pb.ConversationCache()
+        ..conversationId = id
+        ..state = state
+        ..prefillTokens = prefill
+        ..reusedTokens = reused
+        ..cachedTokens = cached;
+      if (expires != null) r.expiresAtUnixMs = Int64(expires);
+      return r;
+    }
+
+    ({
+      ProviderContainer container,
+      _ControlledClient client,
+      StreamController<String> tokens,
+      ChatTranscriptNotifier notifier,
+    }) setUpRun() {
       final tokens = StreamController<String>();
       final client = _ControlledClient(tokens.stream);
       final container = ProviderContainer(
@@ -801,33 +823,210 @@ void main() {
       addTearDown(container.dispose);
       final notifier =
           container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      return (
+        container: container,
+        client: client,
+        tokens: tokens,
+        notifier: notifier,
+      );
+    }
 
-      final done = notifier.send('hi');
+    test('only the final report of a completed run is kept', () async {
+      final t = setUpRun();
+      final done = t.notifier.send('hi');
       await Future<void>.delayed(Duration.zero);
-      final id = container.read(activeConversationIdProvider)!;
-      final decision = pb.ConversationCache()
-        ..conversationId = id
-        ..state = pb.ConversationCache_State.MISS
-        ..prefillTokens = 2000;
-      client.onCache!(decision);
-      expect(container.read(chatCacheDecisionProvider), decision);
-      expect(container.read(conversationCacheProvider)[id], decision);
+      final id = t.container.read(activeConversationIdProvider)!;
 
-      tokens.add('tok');
+      // The decision carries the previous run's expiry; it must not stick.
+      final decision = report(id, pb.ConversationCache_State.HIT,
+          reused: 900, cached: 900, expires: 1);
+      t.client.onCache!(decision);
+      expect(t.container.read(chatCacheDecisionProvider)!.report, decision);
+      expect(t.container.read(conversationCacheProvider)[id], isNull);
+
+      t.tokens.add('tok');
       await Future<void>.delayed(Duration.zero);
-      expect(container.read(chatCacheDecisionProvider), isNull);
+      expect(t.container.read(chatCacheDecisionProvider), isNull);
 
-      final last = pb.ConversationCache()
-        ..conversationId = id
-        ..state = pb.ConversationCache_State.MISS
-        ..cachedTokens = 2010
-        ..expiresAtUnixMs = Int64(123);
-      client.onCache!(last);
-      expect(container.read(chatCacheDecisionProvider), isNull);
-      expect(container.read(conversationCacheProvider)[id], last);
+      final last = report(id, pb.ConversationCache_State.HIT,
+          cached: 1000, expires: 123);
+      t.client.onCache!(last);
+      expect(t.container.read(chatCacheDecisionProvider), isNull,
+          reason: 'the final report must not resurrect the decision');
 
-      await tokens.close();
+      await t.tokens.close();
       await done;
+      expect(t.container.read(conversationCacheProvider)[id], last);
+    });
+
+    test('a fallback report replaces the decision before the first token',
+        () async {
+      final t = setUpRun();
+      final done = t.notifier.send('hi');
+      await Future<void>.delayed(Duration.zero);
+      final id = t.container.read(activeConversationIdProvider)!;
+
+      t.client.onCache!(
+          report(id, pb.ConversationCache_State.HIT, reused: 900));
+      final fallback = report(id, pb.ConversationCache_State.MISS,
+          prefill: 4000);
+      t.client.onCache!(fallback);
+      expect(t.container.read(chatCacheDecisionProvider)!.report, fallback);
+
+      await t.tokens.close();
+      await done;
+    });
+
+    test('an errored run forgets the conversation cache', () async {
+      final tokens = StreamController<String>();
+      final t = setUpRun();
+      // Complete one run so an entry exists, then fail the next.
+      final first = t.notifier.send('one');
+      await Future<void>.delayed(Duration.zero);
+      final id = t.container.read(activeConversationIdProvider)!;
+      t.client.onCache!(report(id, pb.ConversationCache_State.NONE));
+      t.tokens.add('a');
+      await Future<void>.delayed(Duration.zero);
+      t.client.onCache!(report(id, pb.ConversationCache_State.NONE,
+          cached: 10, expires: 5));
+      await t.tokens.close();
+      await first;
+      expect(t.container.read(conversationCacheProvider)[id], isNotNull);
+
+      final failing = _ControlledClient(tokens.stream);
+      final c2 = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(failing)],
+      );
+      addTearDown(c2.dispose);
+      final n2 = c2.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final second = n2.send('one');
+      await Future<void>.delayed(Duration.zero);
+      final id2 = c2.read(activeConversationIdProvider)!;
+      c2.read(conversationCacheProvider.notifier).record(
+          id2, report(id2, pb.ConversationCache_State.HIT, cached: 5));
+      failing.onCache!(report(id2, pb.ConversationCache_State.HIT,
+          reused: 5, cached: 5, expires: 9));
+      tokens.addError(SessionOpError(code: 3, message: 'down'));
+      await second;
+      expect(c2.read(conversationCacheProvider)[id2], isNull);
+    });
+
+    test('a cancel forgets the cache, and its late report is ignored',
+        () async {
+      final t = setUpRun();
+      final done = t.notifier.send('hi');
+      await Future<void>.delayed(Duration.zero);
+      final id = t.container.read(activeConversationIdProvider)!;
+      t.container.read(conversationCacheProvider.notifier).record(
+          id, report(id, pb.ConversationCache_State.HIT, cached: 5));
+      final late = t.client.onCache!;
+
+      t.notifier.cancel();
+      expect(t.container.read(conversationCacheProvider)[id], isNull);
+      late(report(id, pb.ConversationCache_State.HIT,
+          reused: 5, cached: 5, expires: 9));
+      expect(t.container.read(conversationCacheProvider)[id], isNull);
+      expect(t.container.read(chatCacheDecisionProvider), isNull);
+      await t.tokens.close();
+      unawaited(done);
+    });
+
+    test('the decision knows whether it is the first turn', () async {
+      final client = _StubClient(const ['answer']);
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final notifier =
+          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final seen = <bool>[];
+      container.listen(chatCacheDecisionProvider, (_, d) {
+        if (d != null) seen.add(d.firstTurn);
+      });
+
+      final first = notifier.send('one');
+      client.onCache!(pb.ConversationCache());
+      await first;
+      final second = notifier.send('two');
+      client.onCache!(pb.ConversationCache());
+      await second;
+      expect(seen, [true, false]);
+    });
+
+    test('deleting a conversation prunes its cache entry', () async {
+      final client = _StubClient(const ['answer']);
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      final notifier =
+          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      await notifier.send('one');
+      final id = container.read(activeConversationIdProvider)!;
+      container.read(conversationCacheProvider.notifier).record(
+          id, report(id, pb.ConversationCache_State.HIT, cached: 5));
+
+      notifier.deleteConversation(id);
+      expect(container.read(conversationCacheProvider)[id], isNull);
+    });
+
+    test('the window start survives switching conversation and back',
+        () async {
+      final client = _StubClient(const ['answer']);
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      container.read(contextExchangesProvider.notifier).state = 2;
+      final notifier =
+          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+
+      for (var i = 0; i < 4; i++) {
+        await notifier.send('q$i');
+      }
+      final a = container.read(activeConversationIdProvider)!;
+      expect(render(client.sentConversations.last).first, 'user:q2');
+
+      notifier.newChat();
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      await notifier.send('other');
+      notifier.open(a);
+      await notifier.send('q4');
+      // Held at q2; recomputing from 0 would have jumped to q3.
+      expect(render(client.sentConversations.last).first, 'user:q2');
+    });
+
+    test('a stored window start is used when the conversation is reopened',
+        () async {
+      final client = _StubClient(const ['answer']);
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      container.read(contextExchangesProvider.notifier).state = 2;
+      container.read(chatHistoryProvider.notifier).upsert(
+            ChatConversation(
+              id: 'saved',
+              updatedAt: DateTime.now(),
+              windowStart: 2,
+              messages: [
+                for (var i = 0; i < 3; i++) ...[
+                  ChatMessage(role: 'user', text: 'q$i'),
+                  ChatMessage(role: 'assistant', text: 'a$i'),
+                ],
+              ],
+            ),
+          );
+      final notifier =
+          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      notifier.open('saved');
+      await notifier.send('next');
+      // From 0 it would jump to q2; the stored start holds at q1.
+      expect(render(client.sentConversations.last).first, 'user:q1');
+      expect(
+        container.read(chatHistoryProvider.notifier).byId('saved')!.windowStart,
+        2,
+      );
     });
 
     test('a send carries the active conversation id, new per chat', () async {

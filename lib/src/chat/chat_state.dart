@@ -211,6 +211,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
         ? ref.read(activeConversationIdProvider)
         : null;
     final exchanges = ref.read(contextExchangesProvider);
+    final firstTurn = _sendableExchanges(state).isEmpty;
     final windowStart = contextWindowStart(
       state,
       from: _windowStarts[conversationId ?? ''] ?? 0,
@@ -264,15 +265,19 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       });
     }
 
-    // The first report of a run is the decision, made before prefill.
+    // Decision, maybe a fallback, then the final report just before Done.
+    // Only reports before the first token are shown; only the last is kept.
     var cacheReports = 0;
+    pb.ConversationCache? lastReport;
     void onCache(pb.ConversationCache report) {
       if (run != _run || conversationId == null) return;
-      ref
-          .read(conversationCacheProvider.notifier)
-          .record(conversationId, report);
-      if (cacheReports++ == 0 && assistant.text.isEmpty) {
-        ref.read(chatCacheDecisionProvider.notifier).state = report;
+      cacheReports++;
+      lastReport = report;
+      if (assistant.text.isEmpty) {
+        ref.read(chatCacheDecisionProvider.notifier).state = CacheDecision(
+          report,
+          firstTurn: firstTurn,
+        );
       }
     }
 
@@ -333,6 +338,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
             ? ChatError(code: e.code, message: e.message)
             : ChatError(code: 0, message: e.toString());
         assistant.streaming = false;
+        _forgetCache(conversationId);
         _flushBump();
         _clearSlow();
         _endEventsRun();
@@ -343,6 +349,14 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       },
       onDone: () {
         _log('[${_path.name}] < ${assistant.text}');
+        final last = lastReport;
+        if (conversationId != null && last != null && cacheReports >= 2) {
+          ref
+              .read(conversationCacheProvider.notifier)
+              .record(conversationId, last);
+        } else {
+          _forgetCache(conversationId);
+        }
         assistant.streaming = false;
         _flushBump();
         _clearSlow();
@@ -372,6 +386,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
   /// immediately, and the Cancel frame is best-effort.
   void cancel() {
     _run++;
+    if (_sub != null) _forgetCache(ref.read(activeConversationIdProvider));
     final opId = _operationId;
     if (opId != null) {
       _log('[${_path.name}] stopping op $opId');
@@ -428,6 +443,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       _resetEvents();
     }
     _windowStarts.remove(id);
+    _forgetCache(id);
     ref.read(chatHistoryProvider.notifier).remove(id);
   }
 
@@ -442,6 +458,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       _operationId = null;
     }
     final wasLive = _sub != null;
+    if (wasLive) _forgetCache(ref.read(activeConversationIdProvider));
     _sub?.cancel();
     _sub = null;
     // Drop any pending rebuild before swapping — otherwise it fires
@@ -477,6 +494,12 @@ What a vast and fascinating topic! Here are some bullet points about the univers
             windowStart: _windowStarts[id] ?? 0,
           ),
         );
+  }
+
+  /// A cancelled or failed run leaves the daemon's cache state unknown.
+  void _forgetCache(String? conversationId) {
+    if (!_keepsHistory || conversationId == null) return;
+    ref.read(conversationCacheProvider.notifier).forget(conversationId);
   }
 
   /// Trigger a rebuild without changing the list reference — copying
