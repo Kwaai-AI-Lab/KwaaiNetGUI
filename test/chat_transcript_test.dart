@@ -42,6 +42,12 @@ abstract class _FakeClient extends KwaaiRpcClient {
   /// The `messages` of each distributed send, in call order.
   final List<List<pb.ChatTurn>> sentConversations = [];
 
+  /// The `conversationId` of each distributed send, in call order.
+  final List<String?> sentConversationIds = [];
+
+  /// The latest send's cache-report callback.
+  void Function(pb.ConversationCache)? onCache;
+
   Stream<String> tokenStream(String prompt);
 
   @override
@@ -57,8 +63,12 @@ abstract class _FakeClient extends KwaaiRpcClient {
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
     List<pb.ChatTurn> messages = const [],
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     sentConversations.add(messages);
+    sentConversationIds.add(conversationId);
+    this.onCache = onCache;
     onOperationId(operationId);
     return tokenStream(prompt);
   }
@@ -152,6 +162,8 @@ class _SlowClient extends _FakeClient {
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
     List<pb.ChatTurn> messages = const [],
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     onOperationId(operationId);
     onSlow?.call(slow.stream);

@@ -27,6 +27,8 @@ class _SlowOpenClient extends _Client {
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
     List<pb.ChatTurn> messages = const [],
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) async* {
     await gate.future;
     onOperationId(9);
@@ -53,6 +55,8 @@ class _Client extends KwaaiRpcClient {
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
     List<pb.ChatTurn> messages = const [],
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     sent.add(messages);
     onOperationId(7);
