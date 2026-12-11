@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/chat_history.dart';
 import '../../chat/chat_message.dart';
 import '../../chat/chat_state.dart';
+import '../../chat/conversation_cache_state.dart';
+import '../../chat/generated/kwaai.pb.dart' as pb;
 import '../../chat/kwaai_rpc_client.dart';
 import '../../daemon/daemon_controller.dart';
 import '../../daemon/daemon_state.dart';
@@ -677,6 +681,57 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
       }
     });
 
+    final composerRow = Row(
+      // `end` would sit this row's 32px New Chat button flush on the
+      // bottom edge while the send button sits _kButtonInset up from
+      // the pill's inner edge — two different baselines, so the icon
+      // reads misaligned. Centring matches them on the collapsed
+      // pill; when the composer grows upward New Chat stays centred
+      // against it, which is the sane place for a whole-conversation
+      // action anyway.
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // New Chat sits outside the composer pill so it reads as a
+        // distinct workspace action, not part of the input.
+        //
+        // Sized explicitly to the composer's own button geometry:
+        // left to its default 48x48 Material tap target it would be
+        // taller than the collapsed pill and would drive the row's
+        // height, pushing the input visibly downward.
+        IconButton(
+          tooltip: 'New chat',
+          // A touch larger than the send arrow's 18: that glyph is
+          // backed by a filled 32px circle while this one is bare,
+          // and a bare outline at 18 reads undersized next to it.
+          icon: const Icon(Icons.add_comment_outlined, size: 22),
+          onPressed: hasTranscript ? _newChat : () {},
+          color: onSurface.withValues(alpha: hasTranscript ? 0.85 : 0.45),
+          style: IconButton.styleFrom(
+            minimumSize: const Size(
+              kComposerButtonDiameter,
+              kComposerButtonDiameter,
+            ),
+            padding: EdgeInsets.zero,
+            shape: const CircleBorder(),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: KwaaiChatComposer(
+            controller: _controller,
+            focusNode: _focusNode,
+            enabled: canSend,
+            onSend: canSend ? _send : null,
+            // Non-null only while streaming, which is what swaps the
+            // send button over to stop.
+            onStop: streaming ? _stop : null,
+            hintText: 'Message kwaainet…',
+          ),
+        ),
+      ],
+    );
+
     return SafeArea(
       top: false,
       child: Padding(
@@ -686,56 +741,92 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
         // pill, so this only needs to separate the pill from the
         // transcript above and the window edge below.
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Row(
-          // `end` would sit this row's 32px New Chat button flush on the
-          // bottom edge while the send button sits _kButtonInset up from
-          // the pill's inner edge — two different baselines, so the icon
-          // reads misaligned. Centring matches them on the collapsed
-          // pill; when the composer grows upward New Chat stays centred
-          // against it, which is the sane place for a whole-conversation
-          // action anyway.
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // New Chat sits outside the composer pill so it reads as a
-            // distinct workspace action, not part of the input.
-            //
-            // Sized explicitly to the composer's own button geometry:
-            // left to its default 48x48 Material tap target it would be
-            // taller than the collapsed pill and would drive the row's
-            // height, pushing the input visibly downward.
-            IconButton(
-              tooltip: 'New chat',
-              // A touch larger than the send arrow's 18: that glyph is
-              // backed by a filled 32px circle while this one is bare,
-              // and a bare outline at 18 reads undersized next to it.
-              icon: const Icon(Icons.add_comment_outlined, size: 22),
-              onPressed: hasTranscript ? _newChat : () {},
-              color: onSurface.withValues(alpha: hasTranscript ? 0.85 : 0.45),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(
-                  kComposerButtonDiameter,
-                  kComposerButtonDiameter,
-                ),
-                padding: EdgeInsets.zero,
-                shape: const CircleBorder(),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
+        child: widget.path == ChatPath.shardRun
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _CacheExpiryHint(focusNode: _focusNode),
+                  composerRow,
+                ],
+              )
+            : composerRow,
+      ),
+    );
+  }
+}
+
+/// Warns, above the composer, that the daemon's cached context for this
+/// conversation has likely expired. Re-checked every 15 s and on focus.
+class _CacheExpiryHint extends ConsumerStatefulWidget {
+  const _CacheExpiryHint({required this.focusNode});
+
+  final FocusNode focusNode;
+
+  @override
+  ConsumerState<_CacheExpiryHint> createState() => _CacheExpiryHintState();
+}
+
+class _CacheExpiryHintState extends ConsumerState<_CacheExpiryHint> {
+  static const _recheck = Duration(seconds: 15);
+  Timer? _timer;
+  bool _watching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_recheckNow);
+    _timer = Timer.periodic(_recheck, (_) {
+      if (_watching) _recheckNow();
+    });
+  }
+
+  void _recheckNow() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    widget.focusNode.removeListener(_recheckNow);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = ref.watch(activeConversationIdProvider);
+    final report = id == null
+        ? null
+        : ref.watch(conversationCacheProvider.select((m) => m[id]));
+    final streaming = ref.watch(chatStreamingProvider(ChatPath.shardRun));
+    final expiry = cacheExpiryMs(report);
+    final expired = cacheLikelyExpired(expiry, DateTime.now());
+    _watching = expiry != null && !expired;
+    if (streaming || !expired) return const SizedBox.shrink();
+
+    final dim = Theme.of(context).colorScheme.onSurfaceVariant
+        .withValues(alpha: 0.8);
+    return Padding(
+      // Lines up with the composer pill, past the New Chat button.
+      padding: const EdgeInsets.fromLTRB(
+        kComposerButtonDiameter + 6 + 12,
+        0,
+        0,
+        6,
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.history_toggle_off, size: 14, color: dim),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Context cache likely expired — this reply may take longer',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: dim),
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: KwaaiChatComposer(
-                controller: _controller,
-                focusNode: _focusNode,
-                enabled: canSend,
-                onSend: canSend ? _send : null,
-                // Non-null only while streaming, which is what swaps the
-                // send button over to stop.
-                onStop: streaming ? _stop : null,
-                hintText: 'Message kwaainet…',
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -947,16 +1038,28 @@ class _ChatSlowBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notice = ref.watch(chatSlowNoticeProvider(path));
-    if (notice == null) return const SizedBox.shrink();
+    final decision = path == ChatPath.shardRun
+        ? ref.watch(chatCacheDecisionProvider)
+        : null;
+    final cacheLine = decision == null ? null : cacheDecisionLine(decision);
+    if (notice == null && cacheLine == null) return const SizedBox.shrink();
 
-    final warn = context.kwaai.statusTransitioning;
+    final reusing =
+        decision?.state == pb.ConversationCache_State.HIT ||
+        decision?.state == pb.ConversationCache_State.PARTIAL;
+    final warn = notice == null && reusing
+        ? context.kwaai.semanticInfo
+        : context.kwaai.statusTransitioning;
     // "Still working" only when the daemon has actually said so recently.
     // Without telemetry there is no evidence either way, and claiming
     // progress we cannot see would be worse than admitting the silence.
-    final headline = notice.active
+    final slowLine = notice == null
+        ? null
+        : notice.active
         ? 'Still working — ${_humanElapsed(notice.elapsed)} so far. '
               'Peers can take a while on the first token.'
         : 'Waiting on the daemon — ${_humanElapsed(notice.elapsed)} so far.';
+    final headline = [?cacheLine, ?slowLine].join('\n');
 
     return Padding(
       // Matches _ChatErrorBadge so the two bars line up with the composer.
@@ -972,7 +1075,11 @@ class _ChatSlowBar extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.hourglass_top, size: 16, color: warn),
+            Icon(
+              notice == null && reusing ? Icons.bolt : Icons.hourglass_top,
+              size: 16,
+              color: warn,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
