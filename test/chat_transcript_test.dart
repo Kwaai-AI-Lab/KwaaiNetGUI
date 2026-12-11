@@ -158,6 +158,8 @@ class _SlowClient extends _FakeClient {
     return _tokens.stream;
   }
 
+  void token(String t) => _tokens.add(t);
+
   void finish() {
     _tokens.close();
   }
@@ -559,6 +561,42 @@ void main() {
       isNull,
       reason: 'a "still working" bar must not outlive the work',
     );
+  });
+
+  test('the notice clears when the answer starts arriving', () async {
+    final client = _SlowClient();
+    final container = ProviderContainer(
+      overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+    );
+    addTearDown(container.dispose);
+
+    final notifier =
+        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final send = notifier.send('hi');
+    await Future<void>.delayed(Duration.zero);
+    client.slow.add(
+      const SessionSlowNotice(elapsed: Duration(seconds: 45), active: true),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(chatSlowNoticeProvider(ChatPath.shardRun)), isNotNull);
+
+    client.token('hello');
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      container.read(chatSlowNoticeProvider(ChatPath.shardRun)),
+      isNull,
+      reason: 'the run is still going, but it is no longer slow',
+    );
+
+    // A notice already in flight when the token landed must not revive it.
+    client.slow.add(
+      const SessionSlowNotice(elapsed: Duration(seconds: 50), active: true),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(chatSlowNoticeProvider(ChatPath.shardRun)), isNull);
+
+    client.finish();
+    await send;
   });
 
   test('cancelling clears the notice', () async {

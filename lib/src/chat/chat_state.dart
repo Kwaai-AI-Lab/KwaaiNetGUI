@@ -204,6 +204,9 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     final completer = Completer<void>();
     _sub = stream.listen(
       (token) {
+        // The answer is visibly arriving; the watchdog stops ticking here,
+        // so the last notice would otherwise stay up until the run ends.
+        if (_slowSub != null) _clearSlow();
         assistant.text += token;
         _bumpThrottled();
       },
