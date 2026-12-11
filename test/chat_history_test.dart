@@ -217,6 +217,18 @@ void main() {
     expect(history().single.messages.last.error?.message, 'no route');
   });
 
+  test('the window start round-trips, and older files read as 0', () {
+    final c = ChatConversation(
+      id: 'x',
+      updatedAt: DateTime.utc(2026),
+      messages: [],
+      windowStart: 4,
+    );
+    expect(ChatConversation.fromJson(c.toJson()).windowStart, 4);
+    final old = c.toJson()..remove('windowStart');
+    expect(ChatConversation.fromJson(old).windowStart, 0);
+  });
+
   test('titles elide and fall back', () {
     expect(conversationTitle([]), 'New chat');
     final long = conversationTitle([ChatMessage(role: 'user', text: 'x' * 80)]);

@@ -412,6 +412,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     final saved = ref.read(chatHistoryProvider.notifier).byId(id);
     if (saved == null) return;
     _abandon();
+    _windowStarts[id] ??= saved.windowStart;
     state = [for (final m in saved.messages) m.snapshot()];
     ref.read(activeConversationIdProvider.notifier).state = id;
     _resetEvents();
@@ -473,6 +474,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
             id: id,
             updatedAt: DateTime.now(),
             messages: [for (final m in state) m.snapshot()],
+            windowStart: _windowStarts[id] ?? 0,
           ),
         );
   }
