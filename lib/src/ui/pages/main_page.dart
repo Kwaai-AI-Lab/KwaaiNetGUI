@@ -621,13 +621,25 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
     super.dispose();
   }
 
+  /// Sends the typed message; with nothing typed, continues a reply the
+  /// token limit or Stop cut off.
   void _send() {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
-    _controller.clear();
-    ref.read(chatTranscriptProvider(widget.path).notifier).send(text);
+    final notifier = ref.read(chatTranscriptProvider(widget.path).notifier);
+    if (text.isNotEmpty) {
+      _controller.clear();
+      notifier.send(text);
+    } else if (_continues) {
+      notifier.continueLast();
+    } else {
+      return;
+    }
     _focusNode.requestFocus();
   }
+
+  bool get _continues =>
+      widget.path == ChatPath.shardRun &&
+      canContinue(ref.read(chatTranscriptProvider(widget.path)));
 
   void _stop() {
     // Asks the daemon to abort generation, not just this client's
@@ -660,9 +672,10 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
       ReadinessLevel.fragile => kwaai.semanticWarning,
       ReadinessLevel.blocked => kwaai.semanticError,
     };
-    final hasTranscript = ref
-        .watch(chatTranscriptProvider(widget.path))
-        .isNotEmpty;
+    final transcript = ref.watch(chatTranscriptProvider(widget.path));
+    final hasTranscript = transcript.isNotEmpty;
+    final continues =
+        widget.path == ChatPath.shardRun && canContinue(transcript);
     final onSurface = Theme.of(context).colorScheme.onSurface;
 
     // First time the input becomes usable, claim focus so the user
@@ -745,7 +758,13 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
                 // Non-null only while streaming, which is what swaps the
                 // send button over to stop.
                 onStop: streaming ? _stop : null,
-                hintText: blocked ? readiness.describe() : 'Message kwaainet…',
+                // The hint shows only on an empty composer, which is
+                // exactly when Send continues a cut-off reply.
+                hintText: blocked
+                    ? readiness.describe()
+                    : continues
+                    ? 'Send to continue the reply, or type a new message…'
+                    : 'Message kwaainet…',
                 sendColor: sendColor,
                 sendTooltip: sendColor == null
                     ? null

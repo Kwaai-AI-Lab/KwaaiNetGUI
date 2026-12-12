@@ -656,6 +656,7 @@ const ShardRunRequest$json = {
       '6': '.kwaai.v1.ChatTurn',
       '10': 'messages'
     },
+    {'1': 'continue_final', '3': 7, '4': 1, '5': 8, '10': 'continueFinal'},
   ],
   '8': [
     {'1': '_model'},
@@ -668,8 +669,9 @@ final $typed_data.Uint8List shardRunRequestDescriptor = $convert.base64Decode(
     'Cg9TaGFyZFJ1blJlcXVlc3QSEgoEcm9sZRgBIAEoCVIEcm9sZRIYCgdjb250ZW50GAIgASgJUg'
     'djb250ZW50EhkKBW1vZGVsGAMgASgJSABSBW1vZGVsiAEBEiwKD2NvbnZlcnNhdGlvbl9pZBgE'
     'IAEoCUgBUg5jb252ZXJzYXRpb25JZIgBARIWCgZldmVudHMYBSABKAhSBmV2ZW50cxIuCghtZX'
-    'NzYWdlcxgGIAMoCzISLmt3YWFpLnYxLkNoYXRUdXJuUghtZXNzYWdlc0IICgZfbW9kZWxCEgoQ'
-    'X2NvbnZlcnNhdGlvbl9pZA==');
+    'NzYWdlcxgGIAMoCzISLmt3YWFpLnYxLkNoYXRUdXJuUghtZXNzYWdlcxIlCg5jb250aW51ZV9m'
+    'aW5hbBgHIAEoCFINY29udGludWVGaW5hbEIICgZfbW9kZWxCEgoQX2NvbnZlcnNhdGlvbl9pZA'
+    '==');
 
 @$core.Deprecated('Use chatTurnDescriptor instead')
 const ChatTurn$json = {

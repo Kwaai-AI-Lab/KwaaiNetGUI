@@ -54,6 +54,12 @@ List<pb.ChatTurn> conversationTurns(
   ];
 }
 
+/// Whether Send on an empty composer would continue the last reply.
+bool canContinue(List<ChatMessage> messages) =>
+    messages.length >= 2 &&
+    messages[messages.length - 2].role == 'user' &&
+    messages.last.continuable;
+
 /// Which gRPC method drives a given transcript. Each path keeps its
 /// own message history + in-flight subscription, so the main chat
 /// (shard_run) and the Developer tab (generate) don't share state.
@@ -180,6 +186,42 @@ What a vast and fascinating topic! Here are some bullet points about the univers
           .microsecondsSinceEpoch
           .toString();
     }
+    return _stream(prompt, messages, assistant);
+  }
+
+  /// Carry on with the last reply where the token limit or Stop cut it
+  /// off: the daemon gets it as an open assistant turn and the new tokens
+  /// are appended to the same message.
+  Future<void> continueLast() async {
+    if (_sub != null || _path != ChatPath.shardRun || !canContinue(state)) {
+      return;
+    }
+    final assistant = state.last;
+    final prompt = state[state.length - 2].text;
+    _log('[${_path.name}] > (continue)');
+    final messages = [
+      ...conversationTurns(
+        state.sublist(0, state.length - 2),
+        prompt,
+        systemPrompt: ref.read(systemPromptProvider),
+        exchanges: ref.read(contextExchangesProvider),
+      ),
+      pb.ChatTurn(role: 'assistant', content: assistant.text),
+    ];
+    assistant
+      ..streaming = true
+      ..finishReason = null;
+    state = [...state];
+    return _stream(prompt, messages, assistant, continueFinal: true);
+  }
+
+  /// Run one request and stream its tokens onto [assistant].
+  Future<void> _stream(
+    String prompt,
+    List<pb.ChatTurn> messages,
+    ChatMessage assistant, {
+    bool continueFinal = false,
+  }) {
     _persist();
     _lastSave = DateTime.now();
     final client = ref.read(kwaaiRpcClientProvider);
@@ -227,7 +269,11 @@ What a vast and fascinating topic! Here are some bullet points about the univers
               }
             : null,
         onSlow: watchSlow,
+        onFinish: (reason) {
+          if (run == _run) assistant.finishReason = reason;
+        },
         messages: messages,
+        continueFinal: continueFinal,
       ),
       ChatPath.generateLocal => client.generateLocalCancellable(
         prompt,
@@ -319,7 +365,9 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     _sub?.cancel();
     _sub = null;
     if (state.isNotEmpty && state.last.streaming) {
-      state.last.streaming = false;
+      state.last
+        ..streaming = false
+        ..finishReason = ChatMessage.stopped;
     }
     // Unconditional: a pending bump must be cleared even when the last
     // message wasn't mid-stream, so it can't fire after teardown.

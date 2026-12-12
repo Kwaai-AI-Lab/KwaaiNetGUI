@@ -7,6 +7,7 @@ class ChatMessage {
     required this.text,
     this.streaming = false,
     this.error,
+    this.finishReason,
   });
 
   /// 'user' or 'assistant'. Free-form string so the future server-side
@@ -27,11 +28,26 @@ class ChatMessage {
   /// as expandable details.
   ChatError? error;
 
+  /// Why the reply ended: the daemon's "stop" or "length", or [stopped] when
+  /// the user pressed Stop. Null while streaming or when no reason was given.
+  String? finishReason;
+
+  static const stopped = 'stopped';
+
+  /// Cut off by the token limit or by Stop, so Send can carry on with it.
+  bool get continuable =>
+      role == 'assistant' &&
+      !streaming &&
+      error == null &&
+      text.isNotEmpty &&
+      (finishReason == 'length' || finishReason == stopped);
+
   /// Saved form. [streaming] is left out: a reloaded message is never live.
   Map<String, Object?> toJson() => {
     'role': role,
     'text': text,
     if (error case final e?) 'error': {'code': e.code, 'message': e.message},
+    'finishReason': ?finishReason,
   };
 
   factory ChatMessage.fromJson(Map<String, Object?> json) {
@@ -42,6 +58,7 @@ class ChatMessage {
       error: e is Map<String, Object?>
           ? ChatError(code: e['code'] as int, message: e['message'] as String)
           : null,
+      finishReason: json['finishReason'] as String?,
     );
   }
 

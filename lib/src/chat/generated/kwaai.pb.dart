@@ -1228,6 +1228,7 @@ class ShardRunRequest extends $pb.GeneratedMessage {
     $core.String? conversationId,
     $core.bool? events,
     $core.Iterable<ChatTurn>? messages,
+    $core.bool? continueFinal,
   }) {
     final result = create();
     if (role != null) result.role = role;
@@ -1236,6 +1237,7 @@ class ShardRunRequest extends $pb.GeneratedMessage {
     if (conversationId != null) result.conversationId = conversationId;
     if (events != null) result.events = events;
     if (messages != null) result.messages.addAll(messages);
+    if (continueFinal != null) result.continueFinal = continueFinal;
     return result;
   }
 
@@ -1259,6 +1261,7 @@ class ShardRunRequest extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'events')
     ..pPM<ChatTurn>(6, _omitFieldNames ? '' : 'messages',
         subBuilder: ChatTurn.create)
+    ..aOB(7, _omitFieldNames ? '' : 'continueFinal')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1344,6 +1347,18 @@ class ShardRunRequest extends $pb.GeneratedMessage {
   /// Also set role/content to that last turn: an older daemon answers it alone.
   @$pb.TagNumber(6)
   $pb.PbList<ChatTurn> get messages => $_getList(5);
+
+  /// messages ends on a partial assistant reply (cut off at max_tokens):
+  /// generate more of it instead of a new answer. Streams only the new text.
+  /// A daemon predating this field rejects the assistant-last messages.
+  @$pb.TagNumber(7)
+  $core.bool get continueFinal => $_getBF(6);
+  @$pb.TagNumber(7)
+  set continueFinal($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasContinueFinal() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearContinueFinal() => $_clearField(7);
 }
 
 /// One turn of a ShardRunRequest conversation.

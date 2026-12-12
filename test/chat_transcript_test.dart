@@ -42,6 +42,12 @@ abstract class _FakeClient extends KwaaiRpcClient {
   /// The `messages` of each distributed send, in call order.
   final List<List<pb.ChatTurn>> sentConversations = [];
 
+  /// The `continueFinal` flag of each distributed send, in call order.
+  final List<bool> sentContinue = [];
+
+  /// Reported through `onFinish` when a stream ends cleanly, if set.
+  String? finishReason;
+
   Stream<String> tokenStream(String prompt);
 
   @override
@@ -56,11 +62,24 @@ abstract class _FakeClient extends KwaaiRpcClient {
     required void Function(int? operationId) onOperationId,
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
+    void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
+    bool continueFinal = false,
   }) {
     sentConversations.add(messages);
+    sentContinue.add(continueFinal);
     onOperationId(operationId);
-    return tokenStream(prompt);
+    final tokens = tokenStream(prompt);
+    final reason = finishReason;
+    if (reason == null || onFinish == null) return tokens;
+    return tokens.transform(
+      StreamTransformer.fromHandlers(
+        handleDone: (sink) {
+          onFinish(reason);
+          sink.close();
+        },
+      ),
+    );
   }
 
   @override
@@ -151,7 +170,9 @@ class _SlowClient extends _FakeClient {
     required void Function(int? operationId) onOperationId,
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
+    void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
+    bool continueFinal = false,
   }) {
     onOperationId(operationId);
     onSlow?.call(slow.stream);
@@ -720,6 +741,115 @@ void main() {
 
       expect(render(client.sentConversations[1]),
           ['system:Be brief.', 'user:second']);
+    });
+  });
+
+  group('continue', () {
+    List<String> render(List<pb.ChatTurn> turns) => [
+      for (final t in turns) '${t.role}:${t.content}',
+    ];
+
+    ProviderContainer containerFor(KwaaiRpcClient client) {
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('a reply cut off at the token limit continues in place', () async {
+      final client = _StubClient(const ['Once upon']);
+      client.finishReason = 'length';
+      final container = containerFor(client);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+
+      await notifier.send('story');
+      expect(
+        canContinue(container.read(chatTranscriptProvider(ChatPath.shardRun))),
+        isTrue,
+      );
+
+      client.finishReason = 'stop';
+      await notifier.continueLast();
+
+      final msgs = container.read(chatTranscriptProvider(ChatPath.shardRun));
+      expect(msgs, hasLength(2), reason: 'no new turn is added');
+      expect(msgs.last.text, 'Once uponOnce upon');
+      expect(msgs.last.finishReason, 'stop');
+      expect(client.sentContinue, [false, true]);
+      expect(render(client.sentConversations[1]), [
+        'user:story',
+        'assistant:Once upon',
+      ]);
+      expect(canContinue(msgs), isFalse, reason: 'it ended on its own');
+    });
+
+    test('a finished reply does not continue', () async {
+      final client = _StubClient(const ['Done.']);
+      client.finishReason = 'stop';
+      final container = containerFor(client);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+
+      await notifier.send('q');
+      await notifier.continueLast();
+
+      expect(client.sentContinue, [false]);
+    });
+
+    test(
+      'a stopped reply continues; a stop before any text does not',
+      () async {
+        final controller = StreamController<String>();
+        final container = containerFor(_ControlledClient(controller.stream));
+        final notifier = container.read(
+          chatTranscriptProvider(ChatPath.shardRun).notifier,
+        );
+
+        unawaited(notifier.send('q'));
+        await Future<void>.delayed(Duration.zero);
+        notifier.cancel();
+        expect(
+          canContinue(
+            container.read(chatTranscriptProvider(ChatPath.shardRun)),
+          ),
+          isFalse,
+          reason: 'nothing to continue yet',
+        );
+
+        final client = _CancellingClient();
+        final container2 = containerFor(client);
+        final notifier2 = container2.read(
+          chatTranscriptProvider(ChatPath.shardRun).notifier,
+        );
+        unawaited(notifier2.send('q'));
+        await Future<void>.delayed(Duration.zero);
+        notifier2.cancel();
+        final last = container2
+            .read(chatTranscriptProvider(ChatPath.shardRun))
+            .last;
+        expect(last.finishReason, ChatMessage.stopped);
+        expect(
+          canContinue(
+            container2.read(chatTranscriptProvider(ChatPath.shardRun)),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('the reason survives a save and reload', () {
+      final m = ChatMessage(
+        role: 'assistant',
+        text: 'part',
+        finishReason: 'length',
+      );
+      final back = ChatMessage.fromJson(m.toJson());
+      expect(back.finishReason, 'length');
+      expect(back.continuable, isTrue);
     });
   });
 }
