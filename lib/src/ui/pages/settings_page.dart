@@ -315,7 +315,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     bottomLeft: true,
                     bottomRight: true,
                   ),
-                  child: _SettingsNav(
+                  child: SettingsNav(
                     axis: Axis.horizontal,
                     extended: true,
                     selectedIndex: _selectedTab,
@@ -337,7 +337,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 contentPadding: const EdgeInsets.only(
                   top: kMacOSTitlebarHeight,
                 ),
-                child: _SettingsNav(
+                child: SettingsNav(
                   axis: Axis.vertical,
                   extended: true,
                   selectedIndex: _selectedTab,
@@ -413,8 +413,9 @@ const _storageTabIndex = 2;
 const _peersTabIndex = 3;
 const _dhtTabIndex = 4;
 
-class _SettingsNav extends StatelessWidget {
-  const _SettingsNav({
+@visibleForTesting
+class SettingsNav extends StatelessWidget {
+  const SettingsNav({
     required this.axis,
     required this.extended,
     required this.selectedIndex,
@@ -443,36 +444,49 @@ class _SettingsNav extends StatelessWidget {
     ];
 
     if (axis == Axis.horizontal) {
+      // Scrolls sideways on a narrow window; the min width keeps it centred
+      // when everything fits.
       return Padding(
         padding: const EdgeInsets.all(kShellInset),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (final item in items)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: item,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final item in items)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: item,
+                    ),
+                ],
               ),
-          ],
+            ),
+          ),
         ),
       );
     }
 
     return SizedBox(
       width: extended ? 172 : 64,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 8),
-          for (final item in items)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: kShellInset,
-                vertical: 2,
+      // Scrolls so a short window clips the rail instead of overflowing it.
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 8),
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: kShellInset,
+                  vertical: 2,
+                ),
+                child: item,
               ),
-              child: item,
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -885,9 +899,8 @@ class ChoiceRow<T> extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
             ),
           ),
           const SizedBox(width: 6),
@@ -1800,9 +1813,8 @@ class _InitialPeersSectionState extends ConsumerState<_InitialPeersSection> {
             child: Text(
               'Default: the KwaaiNet bootstrap peers.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.38),
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.38),
               ),
             ),
           ),
