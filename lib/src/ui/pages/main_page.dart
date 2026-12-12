@@ -5,6 +5,7 @@ import '../../chat/chat_history.dart';
 import '../../chat/chat_message.dart';
 import '../../chat/chat_state.dart';
 import '../../chat/kwaai_rpc_client.dart';
+import '../../daemon/block_coverage_state.dart';
 import '../../daemon/daemon_controller.dart';
 import '../../daemon/daemon_state.dart';
 import '../../settings.dart';
@@ -645,7 +646,20 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
   Widget build(BuildContext context) {
     final conn = ref.watch(kwaaiRpcConnectionProvider).valueOrNull;
     final streaming = ref.watch(chatStreamingProvider(widget.path));
-    final canSend = conn == RpcConnection.connected && !streaming;
+    final connected = conn == RpcConnection.connected;
+    // Only the mesh path depends on block coverage; local chat runs alone.
+    final readiness = connected && widget.path == ChatPath.shardRun
+        ? ref.watch(inferenceReadinessProvider)
+        : InferenceReadiness.unknown;
+    final blocked = readiness.level == ReadinessLevel.blocked;
+    final canSend = connected && !streaming && !blocked;
+    final kwaai = context.kwaai;
+    final sendColor = switch (readiness.level) {
+      ReadinessLevel.unknown => null,
+      ReadinessLevel.ready => kwaai.semanticSuccess,
+      ReadinessLevel.fragile => kwaai.semanticWarning,
+      ReadinessLevel.blocked => kwaai.semanticError,
+    };
     final hasTranscript = ref
         .watch(chatTranscriptProvider(widget.path))
         .isNotEmpty;
@@ -731,7 +745,12 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
                 // Non-null only while streaming, which is what swaps the
                 // send button over to stop.
                 onStop: streaming ? _stop : null,
-                hintText: 'Message kwaainet…',
+                hintText: blocked ? readiness.describe() : 'Message kwaainet…',
+                sendColor: sendColor,
+                sendTooltip: sendColor == null
+                    ? null
+                    : '${readiness.describe()}\n'
+                          'Enter to send, Shift+Enter for newline',
               ),
             ),
           ],

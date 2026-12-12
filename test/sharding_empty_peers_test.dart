@@ -34,7 +34,9 @@ pb.BlockCoverageUpdate _update({int empty = 8, int serving = 0}) =>
 
 Widget _host(pb.BlockCoverageUpdate update) => ProviderScope(
   overrides: [
-    blockCoverageProvider.overrideWith((ref) => Stream.value(update)),
+    blockCoverageProvider.overrideWith(
+      (ref) => Stream.value(CoverageSnapshot(update, DateTime.now())),
+    ),
   ],
   child: MaterialApp(
     theme: buildKwaaiTheme(ThemeVariantKey.kwaai, Brightness.dark),

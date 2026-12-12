@@ -59,6 +59,8 @@ class KwaaiChatComposer extends StatelessWidget {
     this.onNewChat,
     this.canNewChat = true,
     this.hintText,
+    this.sendColor,
+    this.sendTooltip,
     this.minLines = 1,
     this.maxLines = 6,
   });
@@ -93,6 +95,13 @@ class KwaaiChatComposer extends StatelessWidget {
   final bool canNewChat;
 
   final String? hintText;
+
+  /// Status colour for Send in place of the accent. It tints Send while
+  /// disabled too, so a disabled red reads as "blocked", not just inert.
+  final Color? sendColor;
+
+  /// Replaces Send's default keyboard-hint tooltip.
+  final String? sendTooltip;
 
   /// Initial visual rows; the composer never renders shorter than
   /// this. Defaults to 1 so it looks like a single-line input until
@@ -206,6 +215,8 @@ class KwaaiChatComposer extends StatelessWidget {
                     onPressed: _canSend ? onSend : null,
                     accent: ext.accentPrimary,
                     mutedFg: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                    statusColor: sendColor,
+                    tooltip: sendTooltip,
                   ),
           ),
           if (onNewChat != null) ...[
@@ -385,27 +396,37 @@ class _StopButton extends StatelessWidget {
   }
 }
 
-/// Circular Send button. Accent fill when active, muted when not.
+/// Circular Send button. Accent (or [statusColor]) fill when active; when
+/// not, muted — or a faded [statusColor] if one is set.
 class _SendButton extends StatelessWidget {
   const _SendButton({
     required this.onPressed,
     required this.accent,
     required this.mutedFg,
+    this.statusColor,
+    this.tooltip,
   });
 
   final VoidCallback? onPressed;
   final Color accent;
   final Color mutedFg;
+  final Color? statusColor;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
-    final active = onPressed != null;
+    final status = statusColor;
     return IconButton(
-      tooltip: 'Send (Enter — Shift+Enter for newline)',
+      tooltip: tooltip ?? 'Send (Enter — Shift+Enter for newline)',
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        backgroundColor: active ? accent : Colors.transparent,
-        foregroundColor: active ? Colors.white : mutedFg,
+        backgroundColor: status ?? accent,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor:
+            status?.withValues(alpha: 0.4) ?? Colors.transparent,
+        disabledForegroundColor: status == null
+            ? mutedFg
+            : Colors.white.withValues(alpha: 0.75),
         minimumSize: const Size(_kButtonDiameter, _kButtonDiameter),
         padding: EdgeInsets.zero,
         shape: const CircleBorder(),

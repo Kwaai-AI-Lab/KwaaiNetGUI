@@ -25,20 +25,6 @@ const _defaultCellSize = (_minCellSize + _maxCellSize) / 2;
 /// out of existence by the slider.
 const _minTableHeight = 180.0;
 
-/// How long without an update before the view is marked stale.
-///
-/// The daemon suppresses updates that would say nothing new but still
-/// sends an unchanged snapshot every 60 s, so silence up to that point is
-/// normal and healthy. This threshold clears that heartbeat with enough
-/// margin to absorb a slow tick or a busy DHT round without crying wolf —
-/// past it, the daemon has missed a beat it promised to send.
-///
-/// Keep this comfortably above the daemon's HEARTBEAT (grpc_server.rs).
-/// If that interval changes, this has to move with it — the relationship
-/// between the two is asserted in `test/coverage_staleness_test.dart`,
-/// which is why this is public.
-const staleAfter = Duration(seconds: 100);
-
 /// How often to re-evaluate staleness while no updates arrive.
 const staleTick = Duration(seconds: 5);
 
@@ -88,18 +74,6 @@ class _ShardingTabState extends ConsumerState<ShardingTab> {
   /// at this size and the table gets everything left over.
   double _cellSize = _defaultCellSize;
 
-  /// Last update we rendered. The subscription is torn down and re-opened
-  /// across daemon reconnects; holding the last snapshot keeps the view
-  /// stable (rather than flashing back to a spinner) through the gap.
-  pb.BlockCoverageUpdate? _last;
-
-  /// When [_last] arrived, for the staleness check.
-  ///
-  /// Local arrival time rather than the update's own `server_time`: the
-  /// question is "how long since this daemon last told us anything",
-  /// which a clock skew between the two machines shouldn't distort.
-  DateTime? _lastArrived;
-
   /// Drives a rebuild while no updates are arriving.
   ///
   /// The daemon suppresses updates that would say nothing new, so a
@@ -124,15 +98,11 @@ class _ShardingTabState extends ConsumerState<ShardingTab> {
 
   @override
   Widget build(BuildContext context) {
-    final coverage = ref.watch(blockCoverageProvider);
-    final fresh = coverage.valueOrNull;
-    if (fresh != null) {
-      _last = fresh;
-      _lastArrived = DateTime.now();
-    }
-    final update = _last;
+    // The provider is app-lifetime and keeps its last snapshot through
+    // reconnects, so this is the cached view whenever one exists.
+    final snap = ref.watch(blockCoverageProvider).valueOrNull;
 
-    if (update == null) {
+    if (snap == null) {
       // Reachability, not the local PID: with KWAAINET_GRPC_PORT set the
       // daemon runs elsewhere and has no PID on this machine.
       final running = ref.watch(daemonAvailableProvider);
@@ -148,6 +118,7 @@ class _ShardingTabState extends ConsumerState<ShardingTab> {
     // Peer filtering happens once, here: everything downstream (grid
     // colours, coverage counts, the table) reads the same peer list so
     // the two halves can never disagree about what is being shown.
+    final update = snap.update;
     final tier = _tierFilter;
     final peers = update.peers
         .where(
@@ -160,7 +131,7 @@ class _ShardingTabState extends ConsumerState<ShardingTab> {
     // offered whenever such peers exist at all, so ticking it cannot make
     // the control itself disappear.
     final emptyPeers = update.peers.where(isEmptyPeer).length;
-    final counts = _peerCounts(peers, update.totalBlocks);
+    final counts = peerCounts(peers, update.totalBlocks);
     final covered = counts.where((c) => c > 0).length;
 
     // A block filter that no longer matches anything (the peer serving it
@@ -178,11 +149,9 @@ class _ShardingTabState extends ConsumerState<ShardingTab> {
     // but it promises an unchanged snapshot every heartbeat. Past the
     // threshold that promise has been broken, so what is on screen is no
     // longer known to be current and the header says so.
-    final arrived = _lastArrived;
-    final staleFor = arrived == null
-        ? null
-        : DateTime.now().difference(arrived);
-    final stale = staleFor != null && staleFor > staleAfter;
+    final now = DateTime.now();
+    final staleFor = now.difference(snap.arrived);
+    final stale = snap.isStaleAt(now);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -295,14 +264,6 @@ String describeStaleness(Duration? d) {
   final hours = d.inHours;
   return hours < 24 ? '${hours}h' : '${d.inDays}d';
 }
-
-/// Whether a peer's announcement covers no shard.
-///
-/// A node that never loaded one still announces its nominal range so it
-/// appears on the map — one block wide, `[0, 1)` by default. A real
-/// assignment is snapped to 4, 8, 16 or 32 blocks (`VALID_BLOCK_COUNTS` in
-/// kwaai-cli's `shard_cmd.rs`), so nothing serving announces this narrow.
-bool isEmptyPeer(pb.BlockPeer p) => p.endBlock <= p.startBlock + 1;
 
 /// Block indices served by [peerId], for grid highlighting. A peer can
 /// appear more than once in the DHT (separate announced ranges), so this
@@ -1052,15 +1013,3 @@ class _TrustCell extends StatelessWidget {
   }
 }
 
-/// Number of peers serving each block index.
-List<int> _peerCounts(List<pb.BlockPeer> peers, int totalBlocks) {
-  final counts = List<int>.filled(totalBlocks, 0);
-  for (final p in peers) {
-    final start = p.startBlock.clamp(0, totalBlocks);
-    final end = p.endBlock.clamp(0, totalBlocks);
-    for (var b = start; b < end; b++) {
-      counts[b]++;
-    }
-  }
-  return counts;
-}
