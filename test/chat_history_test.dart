@@ -1,0 +1,307 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:kwaainet_gui/src/chat/chat_history.dart';
+import 'package:kwaainet_gui/src/chat/chat_message.dart';
+import 'package:kwaainet_gui/src/chat/chat_state.dart';
+import 'package:kwaainet_gui/src/chat/generated/kwaai.pb.dart' as pb;
+import 'package:kwaainet_gui/src/chat/kwaai_rpc_client.dart';
+import 'package:kwaainet_gui/src/chat/session_client.dart';
+import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
+import 'package:kwaainet_gui/src/ui/widgets/chat_history_pane.dart';
+
+/// Opens a session that waits on [gate], the way the real client awaits
+/// `_sessionOrInit()` before it sends the request.
+class _SlowOpenClient extends _Client {
+  final gate = Completer<void>();
+  final slow = StreamController<SessionSlowNotice>.broadcast();
+
+  @override
+  Stream<String> chatStreamCancellable(
+    String prompt, {
+    required void Function(int? operationId) onOperationId,
+    void Function(Stream<pb.InferenceEvent>)? onEvents,
+    void Function(Stream<SessionSlowNotice>)? onSlow,
+    List<pb.ChatTurn> messages = const [],
+  }) async* {
+    await gate.future;
+    onOperationId(9);
+    onSlow?.call(slow.stream);
+    yield 'late';
+  }
+}
+
+/// Answers each send from [next], or with "answer N" when it is null.
+class _Client extends KwaaiRpcClient {
+  _Client() {
+    setProbingEnabled(false);
+  }
+
+  StreamController<String>? next;
+  final cancelled = <int>[];
+  final sent = <List<pb.ChatTurn>>[];
+  var _n = 0;
+
+  @override
+  Stream<String> chatStreamCancellable(
+    String prompt, {
+    required void Function(int? operationId) onOperationId,
+    void Function(Stream<pb.InferenceEvent>)? onEvents,
+    void Function(Stream<SessionSlowNotice>)? onSlow,
+    List<pb.ChatTurn> messages = const [],
+  }) {
+    sent.add(messages);
+    onOperationId(7);
+    final c = next;
+    next = null;
+    return c?.stream ?? Stream.value('answer ${++_n}');
+  }
+
+  @override
+  Future<void> cancelOperation(int operationId) async =>
+      cancelled.add(operationId);
+}
+
+void main() {
+  late _Client client;
+  late ProviderContainer container;
+  late Directory dir;
+  late ChatHistoryStore store;
+
+  ChatTranscriptNotifier chat() =>
+      container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+  List<ChatMessage> transcript() =>
+      container.read(chatTranscriptProvider(ChatPath.shardRun));
+  List<ChatConversation> history() => container.read(chatHistoryProvider);
+  String? active() => container.read(activeConversationIdProvider);
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('chat_history_test');
+    client = _Client();
+    container = ProviderContainer(
+      overrides: [
+        kwaaiRpcClientProvider.overrideWithValue(client),
+        chatHistoryStoreProvider.overrideWithValue(
+          store = ChatHistoryStore(dir),
+        ),
+      ],
+    );
+  });
+
+  tearDown(() async {
+    await store.idle;
+    container.dispose();
+    await dir.delete(recursive: true);
+  });
+
+  test('a send saves the conversation, titled by its first question', () async {
+    await chat().send('What is   a\nshard?');
+    expect(history(), hasLength(1));
+    expect(history().single.id, active());
+    expect(history().single.title, 'What is a shard?');
+    expect(history().single.messages.last.text, 'answer 1');
+
+    await store.idle;
+    final saved = await ChatHistoryStore(dir).loadAll();
+    expect(saved.single.messages.map((m) => m.text), [
+      'What is   a\nshard?',
+      'answer 1',
+    ]);
+  });
+
+  test('new chat keeps the old one and starts another', () async {
+    await chat().send('first');
+    final firstId = active();
+    chat().newChat();
+    expect(active(), isNull);
+    expect(transcript(), isEmpty);
+
+    await chat().send('second');
+    expect(active(), isNot(firstId));
+    expect(history().map((c) => c.title), ['second', 'first']);
+  });
+
+  test('open restores a conversation and its context', () async {
+    await chat().send('first');
+    final firstId = active()!;
+    chat().newChat();
+    await chat().send('second');
+
+    chat().open(firstId);
+    expect(active(), firstId);
+    expect(transcript().map((m) => m.text), ['first', 'answer 1']);
+
+    await chat().send('follow-up');
+    expect(client.sent.last.map((t) => t.content), [
+      'first',
+      'answer 1',
+      'follow-up',
+    ]);
+    expect(history().first.id, firstId);
+  });
+
+  test('open mid-stream stops the daemon and saves the partial', () async {
+    await chat().send('first');
+    final firstId = active()!;
+    chat().newChat();
+
+    client.next = StreamController<String>();
+    unawaited(chat().send('second'));
+    final secondId = active()!;
+    await pumpEventQueue();
+
+    chat().open(firstId);
+    expect(client.cancelled, [7]);
+    final second = history().firstWhere((c) => c.id == secondId);
+    expect(second.messages.last.streaming, isFalse);
+  });
+
+  test('a send abandoned before its session opens is cancelled', () async {
+    final slowClient = _SlowOpenClient();
+    container.dispose();
+    container = ProviderContainer(
+      overrides: [kwaaiRpcClientProvider.overrideWithValue(slowClient)],
+    );
+    unawaited(chat().send('first'));
+    chat().newChat();
+
+    slowClient.gate.complete();
+    await pumpEventQueue();
+    expect(slowClient.cancelled, [9]);
+    slowClient.slow.add(
+      const SessionSlowNotice(elapsed: Duration(seconds: 30), active: false),
+    );
+    await pumpEventQueue();
+    expect(container.read(chatSlowNoticeProvider(ChatPath.shardRun)), isNull);
+    expect(transcript(), isEmpty);
+  });
+
+  test('deleting the open conversation clears the transcript', () async {
+    await chat().send('first');
+    chat().deleteConversation(active()!);
+    expect(history(), isEmpty);
+    expect(active(), isNull);
+    expect(transcript(), isEmpty);
+    await store.idle;
+    expect(await ChatHistoryStore(dir).loadAll(), isEmpty);
+  });
+
+  test('history loads from disk and skips an unreadable file', () async {
+    await store.save(
+      ChatConversation(
+        id: 'a',
+        updatedAt: DateTime(2026, 12, 1),
+        messages: [
+          ChatMessage(role: 'user', text: 'old'),
+          ChatMessage(
+            role: 'assistant',
+            text: '',
+            error: ChatError(code: 3, message: 'no route'),
+          ),
+        ],
+      ),
+    );
+    File('${dir.path}/broken.json').writeAsStringSync('{not json');
+
+    container.read(chatHistoryProvider);
+    await pumpEventQueue();
+    expect(history().single.title, 'old');
+    expect(history().single.messages.last.error?.message, 'no route');
+  });
+
+  test('titles elide and fall back', () {
+    expect(conversationTitle([]), 'New chat');
+    final long = conversationTitle([ChatMessage(role: 'user', text: 'x' * 80)]);
+    expect(long, '${'x' * 60}…');
+  });
+
+  test('timestamps read relative to today', () {
+    final now = DateTime(2026, 12, 10, 18);
+    expect(historyTimestamp(DateTime(2026, 12, 10, 9, 5), now), '09:05');
+    expect(historyTimestamp(DateTime(2026, 12, 9, 23), now), 'Yesterday');
+    expect(historyTimestamp(DateTime(2026, 12, 7), now), 'Mon');
+    expect(historyTimestamp(DateTime(2026, 11, 2), now), '2026-11-02');
+  });
+
+  /// Widget tests run in fake async, where real file I/O never settles,
+  /// so they keep history in memory.
+  void inMemory() {
+    container.dispose();
+    container = ProviderContainer(
+      overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+    );
+  }
+
+  Future<void> pumpPane(WidgetTester tester, {bool fits = true}) =>
+      tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: buildKwaaiTheme(ThemeVariantKey.kwaai, Brightness.dark),
+            home: Scaffold(
+              body: Row(
+                children: [
+                  const ChatHistoryPane(),
+                  ChatHistoryToggle(fits: fits),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+  testWidgets('the pane lists chats and opens one on tap', (tester) async {
+    inMemory();
+    await tester.runAsync(() async {
+      await chat().send('x' * 200);
+      chat().newChat();
+      await chat().send('second question');
+    });
+    final firstId = history().last.id;
+
+    await pumpPane(tester);
+    expect(find.text('second question'), findsOneWidget);
+    await tester.tap(find.textContaining('xxxx'));
+    await tester.pump();
+    expect(active(), firstId);
+  });
+
+  testWidgets('delete asks first, and Cancel keeps the chat', (tester) async {
+    inMemory();
+    await tester.runAsync(() => chat().send('keep me'));
+    await pumpPane(tester);
+
+    await tester.tap(find.byTooltip('Delete chat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete chat?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(history(), hasLength(1));
+
+    await tester.tap(find.byTooltip('Delete chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(history(), isEmpty);
+  });
+
+  testWidgets('the toggle is inert while the pane does not fit', (
+    tester,
+  ) async {
+    await pumpPane(tester, fits: false);
+    expect(find.byTooltip('Widen the window to show chats'), findsOneWidget);
+    await tester.tap(find.byType(ChatHistoryToggle));
+    expect(container.read(chatHistoryPaneOpenProvider), isTrue);
+  });
+
+  test('the pane fits only beside a usable transcript', () {
+    expect(chatHistoryPaneFits(600, withPanel: false), isTrue);
+    expect(chatHistoryPaneFits(560, withPanel: false), isFalse);
+    expect(chatHistoryPaneFits(900, withPanel: true), isFalse);
+    expect(chatHistoryPaneFits(940, withPanel: true), isTrue);
+  });
+}

@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:macos_window_utils/macos_window_utils.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'src/chat/chat_history.dart';
 import 'src/chat/kwaai_rpc_client.dart';
 import 'src/daemon/daemon_controller.dart';
 import 'src/daemon/daemon_state.dart';
@@ -91,6 +93,12 @@ Future<void> main() async {
   }
 
   final settings = await Settings.load();
+  // Separate for the sandbox build, like its prefs above.
+  final historyDir = Directory(
+    '${(await getApplicationSupportDirectory()).path}'
+    '${Platform.pathSeparator}'
+    '${KwaainetPaths.isSandboxed ? 'chat_history.sandbox' : 'chat_history'}',
+  );
   final theme = await ThemeController.load();
   final daemon = DaemonController(settings);
   final watcher = StatusWatcher(daemon: daemon)..start();
@@ -118,10 +126,12 @@ Future<void> main() async {
         (_) => settings.inferencePanelEnabled,
       ),
       ragEnabledProvider.overrideWith((_) => settings.ragEnabled),
-      systemPromptProvider.overrideWith((_) => settings.systemPrompt),
-      contextExchangesProvider.overrideWith(
-        (_) => settings.contextExchanges,
+      chatHistoryStoreProvider.overrideWithValue(ChatHistoryStore(historyDir)),
+      chatHistoryPaneOpenProvider.overrideWith(
+        (_) => settings.chatHistoryPaneOpen,
       ),
+      systemPromptProvider.overrideWith((_) => settings.systemPrompt),
+      contextExchangesProvider.overrideWith((_) => settings.contextExchanges),
       ragTopKProvider.overrideWith((_) => settings.ragTopK),
       ragMinScoreProvider.overrideWith((_) => settings.ragMinScore),
       // Seed the skipped-version mirror so the update banner suppresses a

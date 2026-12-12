@@ -10,10 +10,10 @@ const double kMacOSTitlebarHeight = 28;
 /// Standard gutter between shell cards and the window edge.
 const double kShellGutter = 6;
 
-/// Corner radius of the native macOS window itself (measured on-screen —
-/// current macOS uses a notably larger radius than the ~10pt of the Big Sur
-/// era). The source of truth for [kShellOuterRadius].
-const double kWindowRadius = 28;
+/// Corner radius of the native macOS window itself. Apple changes it between
+/// releases, so re-measure after an OS update. The source of truth for
+/// [kShellOuterRadius].
+const double kWindowRadius = 16;
 
 /// Radius for a shell-card corner that touches the window edge. Derived so the
 /// card corner is *concentric* with the native window corner: with a uniform
