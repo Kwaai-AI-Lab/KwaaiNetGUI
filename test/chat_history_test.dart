@@ -211,8 +211,12 @@ void main() {
     );
     File('${dir.path}/broken.json').writeAsStringSync('{not json');
 
-    container.read(chatHistoryProvider);
-    await pumpEventQueue();
+    // The load does real file I/O, which a fixed pumpEventQueue can outrun.
+    final loaded = Completer<void>();
+    container.listen<List<ChatConversation>>(chatHistoryProvider, (_, next) {
+      if (next.isNotEmpty && !loaded.isCompleted) loaded.complete();
+    }, fireImmediately: true);
+    await loaded.future.timeout(const Duration(seconds: 10));
     expect(history().single.title, 'old');
     expect(history().single.messages.last.error?.message, 'no route');
   });
