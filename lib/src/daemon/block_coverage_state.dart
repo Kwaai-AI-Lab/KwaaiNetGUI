@@ -12,11 +12,6 @@ import '../chat/kwaai_rpc_client.dart';
 /// promised. The relationship is pinned in `test/coverage_staleness_test.dart`.
 const staleAfter = Duration(seconds: 100);
 
-/// Seconds between the daemon's DHT coverage walks. Records are re-announced
-/// every ~300 s, so a tighter cadence buys little and costs a walk per tick
-/// for as long as the app is open.
-const coverageIntervalSecs = 15;
-
 /// One coverage update and when it arrived here.
 ///
 /// Local arrival time rather than `server_time`: the question is how long
@@ -41,9 +36,7 @@ final blockCoverageProvider = StreamProvider<CoverageSnapshot>((ref) async* {
   if (conn != RpcConnection.connected) {
     return;
   }
-  await for (final u in client.blockCoverageStream(
-    intervalSecs: coverageIntervalSecs,
-  )) {
+  await for (final u in client.blockCoverageStream()) {
     yield CoverageSnapshot(u, DateTime.now());
   }
 });
