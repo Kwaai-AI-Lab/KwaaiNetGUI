@@ -134,6 +134,7 @@ const HopFailure$json = {
     {'1': 'HOP_FAILURE_TRANSIENT', '2': 2},
     {'1': 'HOP_FAILURE_TIMEOUT', '2': 3},
     {'1': 'HOP_FAILURE_OTHER', '2': 4},
+    {'1': 'HOP_FAILURE_KV_STALE', '2': 5},
   ],
 };
 
@@ -141,7 +142,8 @@ const HopFailure$json = {
 final $typed_data.Uint8List hopFailureDescriptor = $convert.base64Decode(
     'CgpIb3BGYWlsdXJlEhsKF0hPUF9GQUlMVVJFX1VOU1BFQ0lGSUVEEAASGgoWSE9QX0ZBSUxVUk'
     'VfTk9fSEFORExFUhABEhkKFUhPUF9GQUlMVVJFX1RSQU5TSUVOVBACEhcKE0hPUF9GQUlMVVJF'
-    'X1RJTUVPVVQQAxIVChFIT1BfRkFJTFVSRV9PVEhFUhAE');
+    'X1RJTUVPVVQQAxIVChFIT1BfRkFJTFVSRV9PVEhFUhAEEhgKFEhPUF9GQUlMVVJFX0tWX1NUQU'
+    'xFEAU=');
 
 @$core.Deprecated('Use dhtRecordKindDescriptor instead')
 const DhtRecordKind$json = {
@@ -492,6 +494,15 @@ const ServerFrame$json = {
       '9': 0,
       '10': 'dhtRecords'
     },
+    {
+      '1': 'conversation_cache',
+      '3': 29,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.ConversationCache',
+      '9': 0,
+      '10': 'conversationCache'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -517,7 +528,73 @@ final $typed_data.Uint8List serverFrameDescriptor = $convert.base64Decode(
     'ZXZlbnQYEyABKAsyGC5rd2FhaS52MS5JbmZlcmVuY2VFdmVudEgAUg5pbmZlcmVuY2VFdmVudB'
     'I5CgpyYWdfZGVsZXRlGBkgASgLMhgua3dhYWkudjEuUmFnRGVsZXRlUmVwbHlIAFIJcmFnRGVs'
     'ZXRlEjwKC2RodF9yZWNvcmRzGBogASgLMhkua3dhYWkudjEuRGh0UmVjb3Jkc1JlcGx5SABSCm'
-    'RodFJlY29yZHNCBgoEYm9keQ==');
+    'RodFJlY29yZHMSTAoSY29udmVyc2F0aW9uX2NhY2hlGB0gASgLMhsua3dhYWkudjEuQ29udmVy'
+    'c2F0aW9uQ2FjaGVIAFIRY29udmVyc2F0aW9uQ2FjaGVCBgoEYm9keQ==');
+
+@$core.Deprecated('Use conversationCacheDescriptor instead')
+const ConversationCache$json = {
+  '1': 'ConversationCache',
+  '2': [
+    {'1': 'conversation_id', '3': 1, '4': 1, '5': 9, '10': 'conversationId'},
+    {
+      '1': 'state',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.kwaai.v1.ConversationCache.State',
+      '10': 'state'
+    },
+    {'1': 'cached_tokens', '3': 3, '4': 1, '5': 13, '10': 'cachedTokens'},
+    {'1': 'reused_tokens', '3': 4, '4': 1, '5': 13, '10': 'reusedTokens'},
+    {'1': 'prefill_tokens', '3': 5, '4': 1, '5': 13, '10': 'prefillTokens'},
+    {
+      '1': 'expires_at_unix_ms',
+      '3': 6,
+      '4': 1,
+      '5': 3,
+      '9': 0,
+      '10': 'expiresAtUnixMs',
+      '17': true
+    },
+    {
+      '1': 'miss_reason',
+      '3': 7,
+      '4': 1,
+      '5': 9,
+      '9': 1,
+      '10': 'missReason',
+      '17': true
+    },
+  ],
+  '4': [ConversationCache_State$json],
+  '8': [
+    {'1': '_expires_at_unix_ms'},
+    {'1': '_miss_reason'},
+  ],
+};
+
+@$core.Deprecated('Use conversationCacheDescriptor instead')
+const ConversationCache_State$json = {
+  '1': 'State',
+  '2': [
+    {'1': 'NONE', '2': 0},
+    {'1': 'HIT', '2': 1},
+    {'1': 'PARTIAL', '2': 2},
+    {'1': 'MISS', '2': 3},
+    {'1': 'EXPIRED', '2': 4},
+  ],
+};
+
+/// Descriptor for `ConversationCache`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List conversationCacheDescriptor = $convert.base64Decode(
+    'ChFDb252ZXJzYXRpb25DYWNoZRInCg9jb252ZXJzYXRpb25faWQYASABKAlSDmNvbnZlcnNhdG'
+    'lvbklkEjcKBXN0YXRlGAIgASgOMiEua3dhYWkudjEuQ29udmVyc2F0aW9uQ2FjaGUuU3RhdGVS'
+    'BXN0YXRlEiMKDWNhY2hlZF90b2tlbnMYAyABKA1SDGNhY2hlZFRva2VucxIjCg1yZXVzZWRfdG'
+    '9rZW5zGAQgASgNUgxyZXVzZWRUb2tlbnMSJQoOcHJlZmlsbF90b2tlbnMYBSABKA1SDXByZWZp'
+    'bGxUb2tlbnMSMAoSZXhwaXJlc19hdF91bml4X21zGAYgASgDSABSD2V4cGlyZXNBdFVuaXhNc4'
+    'gBARIkCgttaXNzX3JlYXNvbhgHIAEoCUgBUgptaXNzUmVhc29uiAEBIj4KBVN0YXRlEggKBE5P'
+    'TkUQABIHCgNISVQQARILCgdQQVJUSUFMEAISCAoETUlTUxADEgsKB0VYUElSRUQQBEIVChNfZX'
+    'hwaXJlc19hdF91bml4X21zQg4KDF9taXNzX3JlYXNvbg==');
 
 @$core.Deprecated('Use cancelDescriptor instead')
 const Cancel$json = {

@@ -205,20 +205,30 @@ class SessionClient {
   ///
   /// [messages] is the whole conversation ending on [prompt]; a daemon that
   /// predates it answers [prompt] alone.
+  ///
+  /// [conversationId] keys the daemon's KV cache across turns; [onCache]
+  /// receives its ConversationCache reports for this run.
   SessionOperation shardRunOp(
     String prompt, {
     String role = 'user',
     bool events = false,
     Iterable<pb.ChatTurn> messages = const [],
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) => _openOp(
-    (id) => pb.ClientFrame()
-      ..id = Int64(id)
-      ..shardRun = (pb.ShardRunRequest()
+    (id) {
+      final req = pb.ShardRunRequest()
         ..role = role
         ..content = prompt
         ..events = events
-        ..messages.addAll(messages)),
+        ..messages.addAll(messages);
+      if (conversationId != null) req.conversationId = conversationId;
+      return pb.ClientFrame()
+        ..id = Int64(id)
+        ..shardRun = req;
+    },
     withEvents: events,
+    onCache: onCache,
   );
 
   /// `kwaainet generate <PROMPT>` — single-node local inference. Used
@@ -788,10 +798,15 @@ class SessionClient {
   Stream<String> _tokensFromFrames(
     Stream<pb.ServerFrame> frames, {
     void Function(SessionSlowNotice)? onSlow,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     return watchdogged<pb.ServerFrame, String>(
       frames,
       extract: (f) {
+        if (f.whichBody() == pb.ServerFrame_Body.conversationCache) {
+          onCache?.call(f.conversationCache);
+          return null;
+        }
         if (f.whichBody() != pb.ServerFrame_Body.token) return null;
         final t = f.token;
         return t.text.isEmpty ? null : t.text;
@@ -814,6 +829,7 @@ class SessionClient {
   SessionOperation _openOp(
     pb.ClientFrame Function(int id) build, {
     bool withEvents = false,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     ensureOpen();
     if (_closed || _outbound == null) {
@@ -851,6 +867,7 @@ class SessionClient {
         tokens: _tokensFromFrames(
           controller.stream,
           onSlow: emitSlow,
+          onCache: onCache,
         ).transform(_closeOnDone(slow)),
         events: const Stream<pb.InferenceEvent>.empty(),
         slow: slow.stream,
@@ -908,6 +925,7 @@ class SessionClient {
       tokens: _tokensFromFrames(
         frames.stream,
         onSlow: emitSlow,
+        onCache: onCache,
       ).transform(_closeOnDone(slow)),
       events: events.stream,
       slow: slow.stream,
