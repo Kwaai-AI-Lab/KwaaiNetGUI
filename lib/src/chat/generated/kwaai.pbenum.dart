@@ -319,16 +319,22 @@ class HopFailure extends $pb.ProtobufEnum {
   static const HopFailure HOP_FAILURE_OTHER =
       HopFailure._(4, _omitEnumNames ? '' : 'HOP_FAILURE_OTHER');
 
+  /// The peer no longer holds the session state expected of it
+  /// (KV_MISS / KV_MISMATCH). NOT blacklisted: a fresh prefill cures it.
+  static const HopFailure HOP_FAILURE_KV_STALE =
+      HopFailure._(5, _omitEnumNames ? '' : 'HOP_FAILURE_KV_STALE');
+
   static const $core.List<HopFailure> values = <HopFailure>[
     HOP_FAILURE_UNSPECIFIED,
     HOP_FAILURE_NO_HANDLER,
     HOP_FAILURE_TRANSIENT,
     HOP_FAILURE_TIMEOUT,
     HOP_FAILURE_OTHER,
+    HOP_FAILURE_KV_STALE,
   ];
 
   static final $core.List<HopFailure?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 5);
   static HopFailure? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
@@ -355,6 +361,45 @@ class DhtRecordKind extends $pb.ProtobufEnum {
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
   const DhtRecordKind._(super.value, super.name);
+}
+
+class ConversationCache_State extends $pb.ProtobufEnum {
+  /// Nothing cached for this conversation (first turn, an older
+  /// peer on the route, or a daemon restart).
+  static const ConversationCache_State NONE =
+      ConversationCache_State._(0, _omitEnumNames ? '' : 'NONE');
+
+  /// The whole cached session was reused.
+  static const ConversationCache_State HIT =
+      ConversationCache_State._(1, _omitEnumNames ? '' : 'HIT');
+
+  /// The session was rewound to a shorter cached prefix and reused.
+  static const ConversationCache_State PARTIAL =
+      ConversationCache_State._(2, _omitEnumNames ? '' : 'PARTIAL');
+
+  /// A cached session existed but could not be used; see miss_reason.
+  static const ConversationCache_State MISS =
+      ConversationCache_State._(3, _omitEnumNames ? '' : 'MISS');
+
+  /// The cached session had likely expired on some hop.
+  static const ConversationCache_State EXPIRED =
+      ConversationCache_State._(4, _omitEnumNames ? '' : 'EXPIRED');
+
+  static const $core.List<ConversationCache_State> values =
+      <ConversationCache_State>[
+    NONE,
+    HIT,
+    PARTIAL,
+    MISS,
+    EXPIRED,
+  ];
+
+  static final $core.List<ConversationCache_State?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 4);
+  static ConversationCache_State? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const ConversationCache_State._(super.value, super.name);
 }
 
 class Error_Code extends $pb.ProtobufEnum {

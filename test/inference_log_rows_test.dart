@@ -212,6 +212,19 @@ void main() {
       expect(rows.single.trailing, 'timeout');
     });
 
+    test('a stale cache names itself', () {
+      final rows = collapseEvents([
+        _hop(pb.InferencePhase.INFERENCE_PHASE_HOP_START, start: 0, end: 32),
+        _hop(
+          pb.InferencePhase.INFERENCE_PHASE_HOP_FAILED,
+          start: 0,
+          end: 32,
+          failure: pb.HopFailure.HOP_FAILURE_KV_STALE,
+        ),
+      ]);
+      expect(rows.single.trailing, 'cache stale');
+    });
+
     /// The fallback is the whole reason the panel exists, so it must read
     /// as two lines — the peer that failed, then the one that worked.
     test('a retry is its own row, not a mutation of the failed one', () {

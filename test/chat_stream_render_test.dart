@@ -35,6 +35,8 @@ class _ControlledClient extends KwaaiRpcClient {
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
     List<pb.ChatTurn> messages = const [],
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     onOperationId(1);
     return source;

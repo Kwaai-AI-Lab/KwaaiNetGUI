@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../chat/chat_history.dart';
+import '../../chat/conversation_cache_state.dart';
 import '../../chat/generated/kwaai.pb.dart' as pb;
 import '../../chat/inference_events_state.dart';
 import '../../chat/inference_log_rows.dart';
@@ -90,6 +92,10 @@ class _InferencePanelState extends ConsumerState<InferencePanel> {
   @override
   Widget build(BuildContext context) {
     final log = ref.watch(inferenceEventsProvider);
+    final conversationId = ref.watch(activeConversationIdProvider);
+    final cache = conversationId == null
+        ? null
+        : ref.watch(conversationCacheProvider.select((m) => m[conversationId]));
 
     // Follow the tail after the frame that added the row, so the extent is
     // the post-layout one.
@@ -103,7 +109,10 @@ class _InferencePanelState extends ConsumerState<InferencePanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Header(log: log),
+          _Header(
+            log: log,
+            cacheLine: cache == null ? null : cachePanelLine(cache),
+          ),
           if (log.chain.isNotEmpty) _ChainView(log: log),
           const Divider(height: 1),
           Expanded(
@@ -123,9 +132,12 @@ class _InferencePanelState extends ConsumerState<InferencePanel> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.log});
+  const _Header({required this.log, this.cacheLine});
 
   final InferenceRunLog log;
+
+  /// The conversation's latest KV cache report, summarised.
+  final String? cacheLine;
 
   @override
   Widget build(BuildContext context) {
@@ -162,10 +174,19 @@ class _Header extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: dim),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: dim),
               overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          if (cacheLine != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              cacheLine!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: dim),
             ),
           ],
           if (log.sessionId.isNotEmpty) ...[
@@ -276,9 +297,8 @@ class _ChainView extends StatelessWidget {
         children: [
           Text(
             'CHAIN · ${log.chain.length} hop${log.chain.length == 1 ? '' : 's'}',
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: dim, letterSpacing: 0.6),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: dim, letterSpacing: 0.6),
           ),
           const SizedBox(height: 6),
           for (final hop in log.chain)
@@ -424,10 +444,11 @@ class _LogRowView extends StatelessWidget {
     final color = switch (row.outcome) {
       RowOutcome.pending => null,
       RowOutcome.ok => null,
-      RowOutcome.failed =>
-        row.failure == pb.HopFailure.HOP_FAILURE_TRANSIENT
-            ? k.semanticWarning
-            : k.semanticError,
+      RowOutcome.failed => switch (row.failure) {
+        pb.HopFailure.HOP_FAILURE_TRANSIENT ||
+        pb.HopFailure.HOP_FAILURE_KV_STALE => k.semanticWarning,
+        _ => k.semanticError,
+      },
     };
 
     final mono = theme.textTheme.bodySmall?.copyWith(
@@ -667,9 +688,8 @@ class _JumpToLatest extends StatelessWidget {
         child: Text(
           'Jump to latest ↓',
           textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: context.kwaai.accentPrimary),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: context.kwaai.accentPrimary),
         ),
       ),
     );

@@ -365,12 +365,15 @@ class KwaaiRpcClient {
   /// request isn't sent until the stream is listened to.
   ///
   /// [messages] is the conversation so far, ending on [prompt].
+  /// [conversationId] and [onCache] are as on [SessionClient.shardRunOp].
   Stream<String> chatStreamCancellable(
     String prompt, {
     required void Function(int? operationId) onOperationId,
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
     List<pb.ChatTurn> messages = const [],
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) async* {
     final session = await _sessionOrInit();
     // A non-null [onEvents] is also what asks the daemon to produce events
@@ -379,6 +382,8 @@ class KwaaiRpcClient {
       prompt,
       events: onEvents != null,
       messages: messages,
+      conversationId: conversationId,
+      onCache: onCache,
     );
     onOperationId(op.id);
     onEvents?.call(op.events);
