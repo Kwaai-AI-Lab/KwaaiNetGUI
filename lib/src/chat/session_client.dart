@@ -207,6 +207,9 @@ class SessionClient {
   /// predates it answers [prompt] alone. With [continueFinal] it ends on a
   /// partial assistant reply instead, and the tokens continue that reply.
   /// [onFinish] gets the daemon's finish reason ("stop", "length").
+  ///
+  /// [conversationId] keys the daemon's KV cache across turns; [onCache]
+  /// receives its ConversationCache reports for this run.
   SessionOperation shardRunOp(
     String prompt, {
     String role = 'user',
@@ -214,16 +217,23 @@ class SessionClient {
     Iterable<pb.ChatTurn> messages = const [],
     bool continueFinal = false,
     void Function(String reason)? onFinish,
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) => _openOp(
-    (id) => pb.ClientFrame()
-      ..id = Int64(id)
-      ..shardRun = (pb.ShardRunRequest()
+    (id) {
+      final req = pb.ShardRunRequest()
         ..role = role
         ..content = prompt
         ..events = events
         ..messages.addAll(messages)
-        ..continueFinal = continueFinal),
+        ..continueFinal = continueFinal;
+      if (conversationId != null) req.conversationId = conversationId;
+      return pb.ClientFrame()
+        ..id = Int64(id)
+        ..shardRun = req;
+    },
     withEvents: events,
+    onCache: onCache,
     onFinish: onFinish,
   );
 
@@ -794,10 +804,15 @@ class SessionClient {
     Stream<pb.ServerFrame> frames, {
     void Function(SessionSlowNotice)? onSlow,
     void Function(String reason)? onFinish,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     return watchdogged<pb.ServerFrame, String>(
       frames,
       extract: (f) {
+        if (f.whichBody() == pb.ServerFrame_Body.conversationCache) {
+          onCache?.call(f.conversationCache);
+          return null;
+        }
         if (f.whichBody() != pb.ServerFrame_Body.token) return null;
         final t = f.token;
         if (t.done && t.hasFinishReason()) onFinish?.call(t.finishReason);
@@ -822,6 +837,7 @@ class SessionClient {
     pb.ClientFrame Function(int id) build, {
     bool withEvents = false,
     void Function(String reason)? onFinish,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     ensureOpen();
     if (_closed || _outbound == null) {
@@ -860,6 +876,7 @@ class SessionClient {
           controller.stream,
           onSlow: emitSlow,
           onFinish: onFinish,
+          onCache: onCache,
         ).transform(_closeOnDone(slow)),
         events: const Stream<pb.InferenceEvent>.empty(),
         slow: slow.stream,
@@ -918,6 +935,7 @@ class SessionClient {
         frames.stream,
         onSlow: emitSlow,
         onFinish: onFinish,
+        onCache: onCache,
       ).transform(_closeOnDone(slow)),
       events: events.stream,
       slow: slow.stream,

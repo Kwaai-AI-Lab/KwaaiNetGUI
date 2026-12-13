@@ -94,6 +94,7 @@ String _failureLabel(pb.HopFailure f) => switch (f) {
   pb.HopFailure.HOP_FAILURE_NO_HANDLER => 'no handler',
   pb.HopFailure.HOP_FAILURE_TRANSIENT => 'transient',
   pb.HopFailure.HOP_FAILURE_TIMEOUT => 'timeout',
+  pb.HopFailure.HOP_FAILURE_KV_STALE => 'cache stale',
   _ => 'failed',
 };
 

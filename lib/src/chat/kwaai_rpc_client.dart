@@ -366,6 +366,7 @@ class KwaaiRpcClient {
   ///
   /// [messages] is the conversation so far, ending on [prompt] — or, with
   /// [continueFinal], on the partial assistant reply to continue.
+  /// [conversationId] and [onCache] are as on [SessionClient.shardRunOp].
   Stream<String> chatStreamCancellable(
     String prompt, {
     required void Function(int? operationId) onOperationId,
@@ -374,6 +375,8 @@ class KwaaiRpcClient {
     void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
     bool continueFinal = false,
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) async* {
     final session = await _sessionOrInit();
     // A non-null [onEvents] is also what asks the daemon to produce events
@@ -384,6 +387,8 @@ class KwaaiRpcClient {
       messages: messages,
       continueFinal: continueFinal,
       onFinish: onFinish,
+      conversationId: conversationId,
+      onCache: onCache,
     );
     onOperationId(op.id);
     onEvents?.call(op.events);

@@ -17,11 +17,15 @@ class ChatConversation {
     required this.id,
     required this.updatedAt,
     required this.messages,
+    this.windowStart = 0,
   });
 
   final String id;
   final DateTime updatedAt;
   final List<ChatMessage> messages;
+
+  /// Transcript index the context window starts at; see contextWindowStart.
+  final int windowStart;
 
   String get title => conversationTitle(messages);
 
@@ -29,6 +33,7 @@ class ChatConversation {
     'id': id,
     'updatedAt': updatedAt.toUtc().toIso8601String(),
     'messages': [for (final m in messages) m.toJson()],
+    if (windowStart > 0) 'windowStart': windowStart,
   };
 
   factory ChatConversation.fromJson(Map<String, Object?> json) =>
@@ -39,6 +44,7 @@ class ChatConversation {
           for (final m in json['messages'] as List)
             ChatMessage.fromJson(m as Map<String, Object?>),
         ],
+        windowStart: (json['windowStart'] as int?) ?? 0,
       );
 }
 

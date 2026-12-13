@@ -37,6 +37,8 @@ class _ControlledClient extends KwaaiRpcClient {
     void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
     bool continueFinal = false,
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     onOperationId(1);
     return source;

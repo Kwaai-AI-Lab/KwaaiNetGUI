@@ -29,6 +29,8 @@ class _SlowOpenClient extends _Client {
     void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
     bool continueFinal = false,
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) async* {
     await gate.future;
     onOperationId(9);
@@ -60,6 +62,8 @@ class _Client extends KwaaiRpcClient {
     void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
     bool continueFinal = false,
+    String? conversationId,
+    void Function(pb.ConversationCache)? onCache,
   }) {
     sent.add(messages);
     onOperationId(7);
@@ -177,25 +181,27 @@ void main() {
     expect(second.messages.last.streaming, isFalse);
   });
 
-  test('a cut-off reply is still continuable after switching away and back',
-      () async {
-    client.finishReason = 'length';
-    await chat().send('first');
-    final firstId = active()!;
-    client.finishReason = 'stop';
-    chat().newChat();
-    await chat().send('second');
-    expect(canContinue(transcript()), isFalse);
+  test(
+    'a cut-off reply is still continuable after switching away and back',
+    () async {
+      client.finishReason = 'length';
+      await chat().send('first');
+      final firstId = active()!;
+      client.finishReason = 'stop';
+      chat().newChat();
+      await chat().send('second');
+      expect(canContinue(transcript()), isFalse);
 
-    chat().open(firstId);
-    expect(transcript().last.finishReason, 'length');
-    expect(canContinue(transcript()), isTrue);
+      chat().open(firstId);
+      expect(transcript().last.finishReason, 'length');
+      expect(canContinue(transcript()), isTrue);
 
-    await store.idle;
-    final saved = await ChatHistoryStore(dir).loadAll();
-    final first = saved.firstWhere((c) => c.id == firstId);
-    expect(first.messages.last.continuable, isTrue);
-  });
+      await store.idle;
+      final saved = await ChatHistoryStore(dir).loadAll();
+      final first = saved.firstWhere((c) => c.id == firstId);
+      expect(first.messages.last.continuable, isTrue);
+    },
+  );
 
   test('switching away mid-reply leaves it continuable', () async {
     await chat().send('first');
@@ -261,10 +267,26 @@ void main() {
     );
     File('${dir.path}/broken.json').writeAsStringSync('{not json');
 
-    container.read(chatHistoryProvider);
-    await pumpEventQueue();
+    // The load does real file I/O, which a fixed pumpEventQueue can outrun.
+    final loaded = Completer<void>();
+    container.listen<List<ChatConversation>>(chatHistoryProvider, (_, next) {
+      if (next.isNotEmpty && !loaded.isCompleted) loaded.complete();
+    }, fireImmediately: true);
+    await loaded.future.timeout(const Duration(seconds: 10));
     expect(history().single.title, 'old');
     expect(history().single.messages.last.error?.message, 'no route');
+  });
+
+  test('the window start round-trips, and older files read as 0', () {
+    final c = ChatConversation(
+      id: 'x',
+      updatedAt: DateTime.utc(2026),
+      messages: [],
+      windowStart: 4,
+    );
+    expect(ChatConversation.fromJson(c.toJson()).windowStart, 4);
+    final old = c.toJson()..remove('windowStart');
+    expect(ChatConversation.fromJson(old).windowStart, 0);
   });
 
   test('titles elide and fall back', () {

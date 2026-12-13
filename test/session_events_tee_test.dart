@@ -48,6 +48,14 @@ pb.ServerFrame _event(int id, pb.InferencePhase phase) => pb.ServerFrame()
   ..id = Int64(id)
   ..inferenceEvent = (pb.InferenceEvent()..phase = phase);
 
+pb.ServerFrame _cache(int id, pb.ConversationCache_State state, int cached) =>
+    pb.ServerFrame()
+      ..id = Int64(id)
+      ..conversationCache = (pb.ConversationCache()
+        ..conversationId = 'c1'
+        ..state = state
+        ..cachedTokens = cached);
+
 pb.ServerFrame _done(int id) => pb.ServerFrame()
   ..id = Int64(id)
   ..done = pb.Done();
@@ -102,6 +110,39 @@ void main() {
         ['user', 'assistant', 'user'],
       );
     });
+
+    test('sends the conversation id only when given', () async {
+      client.shardRunOp('hi');
+      client.shardRunOp('hi', conversationId: 'c1');
+      await Future<void>.delayed(Duration.zero);
+      expect(stub.sent[0].shardRun.hasConversationId(), isFalse);
+      expect(stub.sent[1].shardRun.conversationId, 'c1');
+    });
+
+    for (final withEvents in [false, true]) {
+      test('cache reports reach onCache, not the tokens '
+          '(events: $withEvents)', () async {
+        final reports = <pb.ConversationCache>[];
+        final op = client.shardRunOp(
+          'hi',
+          events: withEvents,
+          conversationId: 'c1',
+          onCache: reports.add,
+        );
+        final id = op.id!;
+        final tokens = op.tokens.toList();
+
+        await Future<void>.delayed(Duration.zero);
+        stub.inbound
+          ..add(_cache(id, pb.ConversationCache_State.MISS, 0))
+          ..add(_token(id, 'Hello'))
+          ..add(_cache(id, pb.ConversationCache_State.MISS, 42))
+          ..add(_done(id));
+
+        expect(await tokens, ['Hello']);
+        expect([for (final r in reports) r.cachedTokens], [0, 42]);
+      });
+    }
 
     test('events stream is empty when not requested', () async {
       final op = client.shardRunOp('hi');
