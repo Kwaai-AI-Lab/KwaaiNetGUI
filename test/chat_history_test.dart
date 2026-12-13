@@ -44,6 +44,9 @@ class _Client extends KwaaiRpcClient {
   }
 
   StreamController<String>? next;
+
+  /// Reported through `onFinish` when a stream ends cleanly, if set.
+  String? finishReason;
   final cancelled = <int>[];
   final sent = <List<pb.ChatTurn>>[];
   var _n = 0;
@@ -62,7 +65,17 @@ class _Client extends KwaaiRpcClient {
     onOperationId(7);
     final c = next;
     next = null;
-    return c?.stream ?? Stream.value('answer ${++_n}');
+    final tokens = c?.stream ?? Stream.value('answer ${++_n}');
+    final reason = finishReason;
+    if (reason == null || onFinish == null) return tokens;
+    return tokens.transform(
+      StreamTransformer.fromHandlers(
+        handleDone: (sink) {
+          onFinish(reason);
+          sink.close();
+        },
+      ),
+    );
   }
 
   @override
@@ -162,6 +175,43 @@ void main() {
     expect(client.cancelled, [7]);
     final second = history().firstWhere((c) => c.id == secondId);
     expect(second.messages.last.streaming, isFalse);
+  });
+
+  test('a cut-off reply is still continuable after switching away and back',
+      () async {
+    client.finishReason = 'length';
+    await chat().send('first');
+    final firstId = active()!;
+    client.finishReason = 'stop';
+    chat().newChat();
+    await chat().send('second');
+    expect(canContinue(transcript()), isFalse);
+
+    chat().open(firstId);
+    expect(transcript().last.finishReason, 'length');
+    expect(canContinue(transcript()), isTrue);
+
+    await store.idle;
+    final saved = await ChatHistoryStore(dir).loadAll();
+    final first = saved.firstWhere((c) => c.id == firstId);
+    expect(first.messages.last.continuable, isTrue);
+  });
+
+  test('switching away mid-reply leaves it continuable', () async {
+    await chat().send('first');
+    final firstId = active()!;
+    chat().newChat();
+
+    client.next = StreamController<String>()..add('part');
+    unawaited(chat().send('second'));
+    final secondId = active()!;
+    await pumpEventQueue();
+
+    chat().open(firstId);
+    chat().open(secondId);
+    expect(transcript().last.text, 'part');
+    expect(transcript().last.finishReason, ChatMessage.stopped);
+    expect(canContinue(transcript()), isTrue);
   });
 
   test('a send abandoned before its session opens is cancelled', () async {

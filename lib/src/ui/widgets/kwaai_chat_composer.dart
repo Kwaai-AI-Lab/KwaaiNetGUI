@@ -61,6 +61,7 @@ class KwaaiChatComposer extends StatelessWidget {
     this.hintText,
     this.sendColor,
     this.sendTooltip,
+    this.continues = false,
     this.minLines = 1,
     this.maxLines = 6,
   });
@@ -102,6 +103,10 @@ class KwaaiChatComposer extends StatelessWidget {
 
   /// Replaces Send's default keyboard-hint tooltip.
   final String? sendTooltip;
+
+  /// Send continues the last reply while nothing is typed; Send then shows
+  /// an ellipsis instead of the arrow.
+  final bool continues;
 
   /// Initial visual rows; the composer never renders shorter than
   /// this. Defaults to 1 so it looks like a single-line input until
@@ -211,12 +216,21 @@ class KwaaiChatComposer extends StatelessWidget {
             // Send and Stop share this slot — see [onStop].
             child: onStop != null
                 ? _StopButton(onPressed: onStop, accent: ext.accentPrimary)
-                : _SendButton(
-                    onPressed: _canSend ? onSend : null,
-                    accent: ext.accentPrimary,
-                    mutedFg: scheme.onSurfaceVariant.withValues(alpha: 0.5),
-                    statusColor: sendColor,
-                    tooltip: sendTooltip,
+                : ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) {
+                      final cont = continues && value.text.trim().isEmpty;
+                      return _SendButton(
+                        onPressed: _canSend ? onSend : null,
+                        accent: ext.accentPrimary,
+                        mutedFg: scheme.onSurfaceVariant.withValues(alpha: 0.5),
+                        statusColor: sendColor,
+                        tooltip: cont
+                            ? 'Continue the reply (Enter)'
+                            : sendTooltip,
+                        icon: cont ? Icons.more_horiz : Icons.arrow_upward,
+                      );
+                    },
                   ),
           ),
           if (onNewChat != null) ...[
@@ -405,9 +419,11 @@ class _SendButton extends StatelessWidget {
     required this.mutedFg,
     this.statusColor,
     this.tooltip,
+    this.icon = Icons.arrow_upward,
   });
 
   final VoidCallback? onPressed;
+  final IconData icon;
   final Color accent;
   final Color mutedFg;
   final Color? statusColor;
@@ -432,7 +448,7 @@ class _SendButton extends StatelessWidget {
         shape: const CircleBorder(),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      icon: const Icon(Icons.arrow_upward, size: 18),
+      icon: Icon(icon, size: 18),
     );
   }
 }

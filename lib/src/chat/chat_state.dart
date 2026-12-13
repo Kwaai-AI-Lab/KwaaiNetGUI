@@ -432,7 +432,12 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     _bumpTimer?.cancel();
     _bumpTimer = null;
     _clearSlow();
-    if (wasLive && state.isNotEmpty) state.last.streaming = false;
+    // Leaving mid-reply is a stop: keep it continuable when switched back.
+    if (wasLive && state.isNotEmpty) {
+      state.last
+        ..streaming = false
+        ..finishReason = ChatMessage.stopped;
+    }
     // Save the partial answer; an idle transcript is already saved.
     if (wasLive && persist) _persist();
   }

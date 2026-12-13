@@ -766,6 +766,7 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
                     ? 'Send to continue the reply, or type a new message…'
                     : 'Message kwaainet…',
                 sendColor: sendColor,
+                continues: continues,
                 sendTooltip: sendColor == null
                     ? null
                     : '${readiness.describe()}\n'
@@ -889,6 +890,13 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
                                 // rather than dropping to a row below.
                                 trailing: msg.streaming
                                     ? _StreamingDots(color: scheme.onSurface)
+                                    // Cut off or stopped: still dots say
+                                    // there is more, and Send fetches it.
+                                    : msg.continuable
+                                    ? _StreamingDots(
+                                        color: scheme.onSurface,
+                                        animate: false,
+                                      )
                                     // Text plus an error means the stream
                                     // died part-way: mark where it stopped
                                     // so a truncated answer can't be
@@ -1227,52 +1235,82 @@ class _TruncationSplat extends StatelessWidget {
 /// Each dot fades in on its own 1/3 of the cycle so the user can see
 /// the stream is still alive even when the model pauses between tokens.
 class _StreamingDots extends StatefulWidget {
-  const _StreamingDots({required this.color});
+  const _StreamingDots({required this.color, this.animate = true});
 
   final Color color;
+
+  /// False draws the dots still, at a fixed opacity.
+  final bool animate;
 
   @override
   State<_StreamingDots> createState() => _StreamingDotsState();
 }
 
 class _StreamingDotsState extends State<_StreamingDots>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  )..repeat();
+    with TickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_StreamingDots old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  /// A ticker only while animating: still dots cost no frames.
+  void _sync() {
+    if (widget.animate && _controller == null) {
+      _controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1200),
+      )..repeat();
+    } else if (!widget.animate && _controller != null) {
+      _controller!.dispose();
+      _controller = null;
+    }
+  }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
+  Widget _row(double? t) => Padding(
+    padding: const EdgeInsets.only(left: 2),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [_dot(t, 0.0), _dot(t, 1 / 3), _dot(t, 2 / 3)],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final c = _controller;
+    if (c == null) return _row(null);
     return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final t = _controller.value;
-        return Padding(
-          padding: const EdgeInsets.only(left: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [_dot(t, 0.0), _dot(t, 1 / 3), _dot(t, 2 / 3)],
-          ),
-        );
-      },
+      animation: c,
+      builder: (context, _) => _row(c.value),
     );
   }
 
-  Widget _dot(double t, double phase) {
+  /// [t] null: still, at a mid opacity.
+  Widget _dot(double? t, double phase) {
     // Triangle wave offset by `phase`: ramps 0→1 over the first half
     // of each dot's slot, then back to 0. Keeps min opacity above zero
     // so the dots remain visible (just dim) at their trough.
-    final local = ((t - phase) % 1.0 + 1.0) % 1.0;
-    final ramp = local < 0.5 ? local * 2 : (1 - local) * 2;
-    final opacity = 0.25 + 0.75 * ramp;
+    var opacity = 0.6;
+    if (t != null) {
+      final local = ((t - phase) % 1.0 + 1.0) % 1.0;
+      final ramp = local < 0.5 ? local * 2 : (1 - local) * 2;
+      opacity = 0.25 + 0.75 * ramp;
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 1),
       child: Container(
