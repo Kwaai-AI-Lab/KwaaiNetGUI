@@ -55,8 +55,33 @@ int contextWindowStart(
   return keep == 0 ? prior.length : after[after.length - keep];
 }
 
-/// The conversation to send for [prompt]: [systemPrompt] if any, the
-/// sendable exchanges in the window (see [contextWindowStart]), then [prompt].
+/// The first sendable exchange, kept in every request like the system prompt:
+/// it often holds the material the chat is about. None when no context is
+/// sent at all ([exchanges] <= 0).
+int? _pinnedExchange(List<ChatMessage> prior, int exchanges) {
+  if (exchanges <= 0) return null;
+  final sendable = _sendableExchanges(prior);
+  return sendable.isEmpty ? null : sendable.first;
+}
+
+/// Transcript index above which some exchanges are no longer sent — the
+/// window has moved past them, and only the pinned first one stays. Null
+/// when nothing between the two has been dropped.
+int? contextDroppedAbove(
+  List<ChatMessage> prior, {
+  int windowStart = 0,
+  int exchanges = defaultContextExchanges,
+}) {
+  final pinned = _pinnedExchange(prior, exchanges);
+  if (pinned == null) return null;
+  final dropped = _sendableExchanges(prior)
+      .any((i) => i > pinned && i < windowStart);
+  return dropped ? windowStart : null;
+}
+
+/// The conversation to send for [prompt]: [systemPrompt] if any, the first
+/// exchange (see [_pinnedExchange]), the sendable exchanges in the window
+/// (see [contextWindowStart]), then [prompt].
 List<pb.ChatTurn> conversationTurns(
   List<ChatMessage> prior,
   String prompt, {
@@ -69,11 +94,12 @@ List<pb.ChatTurn> conversationTurns(
     from: windowStart,
     exchanges: exchanges,
   );
+  final pinned = _pinnedExchange(prior, exchanges);
   return [
     if (systemPrompt.trim().isNotEmpty)
       pb.ChatTurn(role: 'system', content: systemPrompt),
     for (final i in _sendableExchanges(prior))
-      if (i >= start) ...[
+      if (i >= start || i == pinned) ...[
         pb.ChatTurn(role: 'user', content: prior[i].text),
         pb.ChatTurn(role: 'assistant', content: prior[i + 1].text),
       ],
@@ -131,6 +157,14 @@ class ChatTranscriptNotifier
 
   /// Sticky context-window start per conversation id ('' when it has none).
   final _windowStarts = <String, int>{};
+
+  /// Where the on-screen conversation's last request started its window.
+  int get windowStart =>
+      _windowStarts[(_keepsHistory
+              ? ref.read(activeConversationIdProvider)
+              : null) ??
+          ''] ??
+      0;
 
   /// How long token arrivals are coalesced before the UI rebuilds.
   ///

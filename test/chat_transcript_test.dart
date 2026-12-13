@@ -719,12 +719,18 @@ void main() {
     test('past the limit the window jumps to half of it', () {
       final prior = exchanges(15);
       final turns = conversationTurns(prior, 'next');
-      expect(turns, hasLength(2 * (defaultContextExchanges ~/ 2) + 1));
-      expect(render(turns).first, 'user:q10');
+      // The first exchange stays pinned ahead of the window.
+      expect(turns, hasLength(2 + 2 * (defaultContextExchanges ~/ 2) + 1));
+      expect(render(turns).take(3), ['user:q0', 'assistant:a0', 'user:q10']);
       expect(render(turns).last, 'user:next');
 
-      expect(render(conversationTurns(prior, 'next', exchanges: 1)),
-          ['user:q14', 'assistant:a14', 'user:next']);
+      expect(render(conversationTurns(prior, 'next', exchanges: 1)), [
+        'user:q0',
+        'assistant:a0',
+        'user:q14',
+        'assistant:a14',
+        'user:next',
+      ]);
       expect(render(conversationTurns(prior, 'next', exchanges: 0)),
           ['user:next']);
     });
@@ -757,9 +763,9 @@ void main() {
       turnAt(5); // jumps here
       final six = turnAt(6);
       final seven = turnAt(7);
-      expect(six.first, 'user:q3');
-      expect(seven.take(6), six.take(6));
-      expect(turnAt(8).first, 'user:q6'); // and again here
+      expect(six.take(3), ['user:q0', 'assistant:a0', 'user:q3']);
+      expect(seven.take(8), six.take(8));
+      expect(turnAt(8)[2], 'user:q6'); // and again here
     });
 
     test('a dropped exchange neither counts nor moves the start', () {
@@ -782,6 +788,20 @@ void main() {
       expect(more[start].text, 'q3');
     });
 
+    test('the divider goes where exchanges stop being sent', () {
+      final prior = exchanges(15);
+      final start = contextWindowStart(prior);
+      expect(contextDroppedAbove(prior, windowStart: start), start);
+      // Only the pinned exchange lies before the window: nothing dropped.
+      expect(contextDroppedAbove(prior, windowStart: 2), isNull);
+      expect(contextDroppedAbove(prior), isNull);
+      // No context at all: nothing pinned, no divider.
+      expect(
+        contextDroppedAbove(prior, windowStart: start, exchanges: 0),
+        isNull,
+      );
+    });
+
     test('a start past the transcript resets to the beginning', () {
       expect(contextWindowStart(exchanges(2), from: 40, exchanges: 4), 0);
     });
@@ -800,11 +820,18 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await notifier.send('q$i');
       }
-      List<String> firsts() => [
-            for (final c in client.sentConversations) render(c).first,
+      // The turn after the pinned first exchange: where the window starts.
+      List<String> starts() => [
+            for (final c in client.sentConversations)
+              render(c).length > 2 ? render(c)[2] : render(c).first,
           ];
       // Window of 2: jumps to leave 1 once 3 exchanges precede, then holds.
-      expect(firsts(), ['user:q0', 'user:q0', 'user:q0', 'user:q2', 'user:q2']);
+      expect(starts(), ['user:q0', 'user:q1', 'user:q1', 'user:q2', 'user:q2']);
+      expect(
+        client.sentConversations.skip(1).map((c) => render(c).first).toSet(),
+        {'user:q0'},
+        reason: 'the first exchange is always sent',
+      );
 
       notifier.newChat();
       await notifier.send('fresh');
@@ -1005,7 +1032,7 @@ void main() {
         await notifier.send('q$i');
       }
       final a = container.read(activeConversationIdProvider)!;
-      expect(render(client.sentConversations.last).first, 'user:q2');
+      expect(render(client.sentConversations.last)[2], 'user:q2');
 
       notifier.newChat();
       await Future<void>.delayed(const Duration(milliseconds: 2));
@@ -1013,7 +1040,7 @@ void main() {
       notifier.open(a);
       await notifier.send('q4');
       // Held at q2; recomputing from 0 would have jumped to q3.
-      expect(render(client.sentConversations.last).first, 'user:q2');
+      expect(render(client.sentConversations.last)[2], 'user:q2');
     });
 
     test('a stored window start is used when the conversation is reopened',
@@ -1042,7 +1069,7 @@ void main() {
       notifier.open('saved');
       await notifier.send('next');
       // From 0 it would jump to q2; the stored start holds at q1.
-      expect(render(client.sentConversations.last).first, 'user:q1');
+      expect(render(client.sentConversations.last)[2], 'user:q1');
       expect(
         container.read(chatHistoryProvider.notifier).byId('saved')!.windowStart,
         2,

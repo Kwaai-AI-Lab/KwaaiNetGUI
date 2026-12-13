@@ -944,6 +944,16 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
       );
     }
 
+    final droppedAbove = widget.path == ChatPath.shardRun
+        ? contextDroppedAbove(
+            messages,
+            windowStart: ref
+                .read(chatTranscriptProvider(widget.path).notifier)
+                .windowStart,
+            exchanges: ref.watch(contextExchangesProvider),
+          )
+        : null;
+
     return ListView.builder(
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -953,7 +963,7 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
         final isUser = msg.role == 'user';
         final accent = context.kwaai.accentPrimary;
         final scheme = Theme.of(context).colorScheme;
-        return Padding(
+        final bubble = Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             mainAxisAlignment: isUser
@@ -1038,7 +1048,44 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
             ],
           ),
         );
+        if (i != droppedAbove) return bubble;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [const _ContextDroppedDivider(), bubble],
+        );
       },
+    );
+  }
+}
+
+/// Marks where the context window starts: the exchanges above it, bar the
+/// first, are no longer sent to the model.
+class _ContextDroppedDivider extends StatelessWidget {
+  const _ContextDroppedDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final dim = Theme.of(
+      context,
+    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7);
+    final line = Expanded(child: Divider(color: dim.withValues(alpha: 0.3)));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          line,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              'Earlier messages are no longer sent, except the first',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: dim, fontSize: 11),
+            ),
+          ),
+          line,
+        ],
+      ),
     );
   }
 }
