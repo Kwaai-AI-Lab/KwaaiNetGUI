@@ -2958,7 +2958,7 @@ class _ThemeVariantDot extends StatelessWidget {
 class _AboutTab extends StatelessWidget {
   const _AboutTab();
 
-  static const _siteUrl = 'https://kwaai.ai';
+  static const _siteUrl = 'https://kwaai.org';
 
   @override
   Widget build(BuildContext context) {
