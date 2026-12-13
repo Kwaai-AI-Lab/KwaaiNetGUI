@@ -8,6 +8,7 @@ import '../../chat/kwaai_rpc_client.dart';
 import '../../daemon/block_coverage_state.dart';
 import '../../daemon/daemon_controller.dart';
 import '../../daemon/daemon_state.dart';
+import '../../daemon/features_state.dart';
 import '../../settings.dart';
 import '../../tray/tray.dart';
 import '../../update/release_checker.dart';
@@ -704,77 +705,105 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
       }
     });
 
+    // The node's own shard.max_tokens, only when set: it caps every reply.
+    final maxTokens = widget.path == ChatPath.shardRun
+        ? ref.watch(chatConfigProvider).valueOrNull?.maxTokens
+        : null;
+
+    final bar = Padding(
+      // Symmetric vertically: an asymmetric inset (more below than
+      // above) makes the pill hang low in its band. The composer's
+      // own _kButtonInset already spaces the controls inside the
+      // pill, so this only needs to separate the pill from the
+      // transcript above and the window edge below.
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Row(
+        // `end` would sit this row's 32px New Chat button flush on the
+        // bottom edge while the send button sits _kButtonInset up from
+        // the pill's inner edge — two different baselines, so the icon
+        // reads misaligned. Centring matches them on the collapsed
+        // pill; when the composer grows upward New Chat stays centred
+        // against it, which is the sane place for a whole-conversation
+        // action anyway.
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // New Chat sits outside the composer pill so it reads as a
+          // distinct workspace action, not part of the input.
+          //
+          // Sized explicitly to the composer's own button geometry:
+          // left to its default 48x48 Material tap target it would be
+          // taller than the collapsed pill and would drive the row's
+          // height, pushing the input visibly downward.
+          IconButton(
+            tooltip: 'New chat',
+            // A touch larger than the send arrow's 18: that glyph is
+            // backed by a filled 32px circle while this one is bare,
+            // and a bare outline at 18 reads undersized next to it.
+            icon: const Icon(Icons.add_comment_outlined, size: 22),
+            onPressed: hasTranscript ? _newChat : () {},
+            color: onSurface.withValues(alpha: hasTranscript ? 0.85 : 0.45),
+            style: IconButton.styleFrom(
+              minimumSize: const Size(
+                kComposerButtonDiameter,
+                kComposerButtonDiameter,
+              ),
+              padding: EdgeInsets.zero,
+              shape: const CircleBorder(),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: KwaaiChatComposer(
+              controller: _controller,
+              focusNode: _focusNode,
+              enabled: canSend,
+              onSend: canSend ? _send : null,
+              // Non-null only while streaming, which is what swaps the
+              // send button over to stop.
+              onStop: streaming ? _stop : null,
+              // The hint shows only on an empty composer, which is
+              // exactly when Send continues a cut-off reply.
+              hintText: blocked
+                  ? readiness.describe()
+                  : continues
+                  ? 'Send to continue the reply, or type a new message…'
+                  : 'Message kwaainet…',
+              sendColor: sendColor,
+              continues: continues,
+              sendTooltip: sendColor == null
+                  ? null
+                  : '${readiness.describe()}\n'
+                        'Enter to send, Shift+Enter for newline',
+            ),
+          ),
+        ],
+      ),
+    );
+
     return SafeArea(
       top: false,
-      child: Padding(
-        // Symmetric vertically: an asymmetric inset (more below than
-        // above) makes the pill hang low in its band. The composer's
-        // own _kButtonInset already spaces the controls inside the
-        // pill, so this only needs to separate the pill from the
-        // transcript above and the window edge below.
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Row(
-          // `end` would sit this row's 32px New Chat button flush on the
-          // bottom edge while the send button sits _kButtonInset up from
-          // the pill's inner edge — two different baselines, so the icon
-          // reads misaligned. Centring matches them on the collapsed
-          // pill; when the composer grows upward New Chat stays centred
-          // against it, which is the sane place for a whole-conversation
-          // action anyway.
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // New Chat sits outside the composer pill so it reads as a
-            // distinct workspace action, not part of the input.
-            //
-            // Sized explicitly to the composer's own button geometry:
-            // left to its default 48x48 Material tap target it would be
-            // taller than the collapsed pill and would drive the row's
-            // height, pushing the input visibly downward.
-            IconButton(
-              tooltip: 'New chat',
-              // A touch larger than the send arrow's 18: that glyph is
-              // backed by a filled 32px circle while this one is bare,
-              // and a bare outline at 18 reads undersized next to it.
-              icon: const Icon(Icons.add_comment_outlined, size: 22),
-              onPressed: hasTranscript ? _newChat : () {},
-              color: onSurface.withValues(alpha: hasTranscript ? 0.85 : 0.45),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(
-                  kComposerButtonDiameter,
-                  kComposerButtonDiameter,
+      // The label sits in the bar's top padding, so the bar keeps its height
+      // and the transcript above it doesn't move.
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          bar,
+          if (maxTokens != null)
+            Positioned(
+              // Above the bar's edge, for air between label and composer.
+              top: -2,
+              right: 16 + 12,
+              child: Text(
+                'Max $maxTokens response tokens',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontSize: 10,
+                  height: 1.1,
+                  color: onSurface.withValues(alpha: 0.5),
                 ),
-                padding: EdgeInsets.zero,
-                shape: const CircleBorder(),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: KwaaiChatComposer(
-                controller: _controller,
-                focusNode: _focusNode,
-                enabled: canSend,
-                onSend: canSend ? _send : null,
-                // Non-null only while streaming, which is what swaps the
-                // send button over to stop.
-                onStop: streaming ? _stop : null,
-                // The hint shows only on an empty composer, which is
-                // exactly when Send continues a cut-off reply.
-                hintText: blocked
-                    ? readiness.describe()
-                    : continues
-                    ? 'Send to continue the reply, or type a new message…'
-                    : 'Message kwaainet…',
-                sendColor: sendColor,
-                continues: continues,
-                sendTooltip: sendColor == null
-                    ? null
-                    : '${readiness.describe()}\n'
-                          'Enter to send, Shift+Enter for newline',
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

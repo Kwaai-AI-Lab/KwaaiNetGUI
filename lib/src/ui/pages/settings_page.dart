@@ -3319,6 +3319,8 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
     if (chat == null) return;
     try {
       await ConfigFile.saveChat(chat);
+      // Others show these keys too (the chat's max tokens label).
+      ref.invalidate(chatConfigProvider);
     } catch (e) {
       ref.read(daemonErrorProvider.notifier).set('Could not save config: $e');
     }
@@ -3334,6 +3336,13 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
     // the next save here writes its stale keys back over that edit.
     ref.listen(chatConfigProvider, (_, next) {
       if (next is! AsyncData<ChatConfig>) return;
+      // Our own save read back: nothing changed under the fields.
+      final mine = _chat;
+      if (mine != null &&
+          mine.maxTokens == next.value.maxTokens &&
+          mine.forwardChainOriginate == next.value.forwardChainOriginate) {
+        return;
+      }
       _saveTimer?.cancel();
       setState(() {
         _chat = next.value;
