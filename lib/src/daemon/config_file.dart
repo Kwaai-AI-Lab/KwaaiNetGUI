@@ -493,6 +493,17 @@ class ConfigFile {
     );
   }
 
+  /// The Chat tab's keys in config.yaml text, as [readRaw] returns it.
+  static ChatConfig chatFromRaw(String raw) {
+    try {
+      final doc = raw.isEmpty ? null : loadYaml(raw);
+      return doc is YamlMap ? parseChat(doc) : const ChatConfig();
+    } catch (e) {
+      _log('failed to parse config.yaml: $e — chat keys unset');
+      return const ChatConfig();
+    }
+  }
+
   /// Save the Chat tab's keys straight away, touching nothing else.
   static Future<void> saveChat(ChatConfig chat) async {
     _edit((editor) => applyChat(editor, chat));

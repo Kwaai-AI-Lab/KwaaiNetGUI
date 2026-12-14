@@ -255,6 +255,46 @@ void main() {
     );
   });
 
+  testWidgets('the Chat tab keeps its fields when its own save reads back', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
+    File(ConfigFile.path).writeAsStringSync('model: m\n');
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: _theme,
+          home: Scaffold(body: ChatSettingsTab(settings: settings)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final maxTokens = find
+        .descendant(
+          of: find.byType(ChatSettingsTab),
+          matching: find.byType(TextField),
+        )
+        .first;
+    await tester.enterText(maxTokens, '300');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(maxTokens).controller!.text, '300');
+
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    final chat = await ConfigFile.loadChat();
+    expect(chat.maxTokens, 300);
+    expect(chat.forwardChainOriginate, isTrue);
+    expect(tester.widget<TextField>(maxTokens).controller!.text, '300');
+  });
+
   testWidgets('the Chat tab saves on top of a raw edit, not over it', (
     tester,
   ) async {
