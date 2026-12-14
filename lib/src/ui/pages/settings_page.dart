@@ -3395,6 +3395,7 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
                         ChatConfig(
                           maxTokens: v,
                           forwardChainOriginate: chat.forwardChainOriginate,
+                          localRoute: chat.localRoute,
                         ),
                       ),
                     ),
@@ -3456,15 +3457,65 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
                         ChatConfig(
                           maxTokens: chat.maxTokens,
                           forwardChainOriginate: v,
+                          localRoute: chat.localRoute,
                         ),
                       ),
-                      onReset: () =>
-                          _save(ChatConfig(maxTokens: chat.maxTokens)),
+                      onReset: () => _save(
+                        ChatConfig(
+                          maxTokens: chat.maxTokens,
+                          localRoute: chat.localRoute,
+                        ),
+                      ),
                     ),
                     const _Help(
                       'Each step passes from peer to peer and only the last '
                       'returns here, instead of every peer answering this '
                       'node. A chain a peer refuses falls back to that.',
+                    ),
+                    ChoiceRow<LocalRoute>(
+                      label: 'Use this node\'s own shard',
+                      value: chat.localRoute,
+                      hintText: 'Prefer',
+                      items: const [
+                        KwaaiDropdownItem(
+                          value: LocalRoute.never,
+                          label: 'Never',
+                        ),
+                        KwaaiDropdownItem(
+                          value: LocalRoute.neutral,
+                          label: 'No preference',
+                        ),
+                        KwaaiDropdownItem(
+                          value: LocalRoute.prefer,
+                          label: 'Prefer',
+                        ),
+                        KwaaiDropdownItem(
+                          value: LocalRoute.only,
+                          label: 'Only',
+                        ),
+                      ],
+                      onChanged: (v) => _save(
+                        ChatConfig(
+                          maxTokens: chat.maxTokens,
+                          forwardChainOriginate: chat.forwardChainOriginate,
+                          localRoute: v,
+                        ),
+                      ),
+                      onReset: chat.localRoute == null
+                          ? null
+                          : () => _save(
+                              ChatConfig(
+                                maxTokens: chat.maxTokens,
+                                forwardChainOriginate:
+                                    chat.forwardChainOriginate,
+                              ),
+                            ),
+                    ),
+                    const _Help(
+                      'Whether your messages run through the blocks this node '
+                      'serves. It can only take a hop where another peer\'s '
+                      'range starts at the block this node\'s ends, and Only '
+                      'fails unless this node serves the whole model.',
                     ),
                   ],
                 ),

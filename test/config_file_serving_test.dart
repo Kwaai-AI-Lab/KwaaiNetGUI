@@ -178,6 +178,25 @@ void main() {
       expect(doc['model'], 'm', reason: 'other keys are untouched');
     });
 
+    test('local_route round-trips, clears, and reads junk as unset', () {
+      final editor = YamlEditor('model: m\n');
+      for (final mode in LocalRoute.values) {
+        ConfigFile.applyChat(editor, ChatConfig(localRoute: mode));
+        final doc = loadYaml(editor.toString()) as YamlMap;
+        expect((doc['shard'] as YamlMap)['local_route'], mode.name);
+        expect(ConfigFile.parseChat(doc).localRoute, mode);
+      }
+      ConfigFile.applyChat(editor, const ChatConfig());
+      final doc = loadYaml(editor.toString()) as YamlMap;
+      expect(ConfigFile.parseChat(doc).localRoute, isNull);
+      expect((doc['shard'] as YamlMap).containsKey('local_route'), isFalse);
+
+      final junk = loadYaml('shard:\n  local_route: always\n') as YamlMap;
+      expect(ConfigFile.parseChat(junk).localRoute, isNull);
+      final upper = loadYaml('shard:\n  local_route: Only\n') as YamlMap;
+      expect(ConfigFile.parseChat(upper).localRoute, LocalRoute.only);
+    });
+
     test('a hand-written 0 reads as the default, as the daemon reads it', () {
       final doc = loadYaml('shard:\n  max_tokens: 0\n') as YamlMap;
       expect(ConfigFile.parseChat(doc).maxTokens, isNull);
