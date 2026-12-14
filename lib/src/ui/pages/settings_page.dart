@@ -3296,9 +3296,6 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
   ChatConfig? _chat;
   Timer? _saveTimer;
 
-  /// config.yaml as this tab last read or wrote it.
-  String? _seenRaw;
-
   @override
   void dispose() {
     // Leaving the tab mid-pause must not drop the edit.
@@ -3322,7 +3319,6 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
     if (chat == null) return;
     try {
       await ConfigFile.saveChat(chat);
-      _seenRaw = ConfigFile.readRaw();
       // Others show these keys too (the chat's max tokens label).
       ref.invalidate(chatConfigProvider);
     } catch (e) {
@@ -3340,16 +3336,12 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
     // the next save here writes its stale keys back over that edit.
     ref.listen(chatConfigProvider, (_, next) {
       if (next is! AsyncData<ChatConfig>) return;
-      // Our own save read back, or no change at all: keep the fields. Whole
-      // file, so a key added to ChatConfig later needs nothing here. The
-      // keys come from the same text, as `next` may predate it.
-      final raw = ConfigFile.readRaw();
-      if (raw == _seenRaw) return;
-      _seenRaw = raw;
-      _saveTimer?.cancel();
+      // An unsaved edit wins when it saves; otherwise disk is the truth.
+      if (_saveTimer?.isActive ?? false) return;
       setState(() {
-        _chat = ConfigFile.chatFromRaw(raw);
-        _generation++;
+        // Rebuild the copy-once field only for a new value, or it loses focus.
+        if (next.value.maxTokens != _chat?.maxTokens) _generation++;
+        _chat = next.value;
       });
     });
     final loaded = ref.watch(chatConfigProvider);
@@ -3360,7 +3352,6 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
         child: Text('Failed to load config: $e'),
       ),
       data: (onDisk) {
-        _seenRaw ??= ConfigFile.readRaw();
         final chat = _chat ??= onDisk;
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),

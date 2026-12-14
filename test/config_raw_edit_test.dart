@@ -295,6 +295,41 @@ void main() {
     expect(tester.widget<TextField>(maxTokens).controller!.text, '300');
   });
 
+  testWidgets('an unsaved Chat edit survives a refresh', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
+    File(ConfigFile.path).writeAsStringSync('shard:\n  max_tokens: 100\n');
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: _theme,
+          home: Scaffold(body: ChatSettingsTab(settings: settings)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final maxTokens = find
+        .descendant(
+          of: find.byType(ChatSettingsTab),
+          matching: find.byType(TextField),
+        )
+        .first;
+    await tester.enterText(maxTokens, '250');
+    await tester.pump(const Duration(milliseconds: 100));
+    // Another reader refreshes before the edit's save fires.
+    container.invalidate(chatConfigProvider);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<TextField>(maxTokens).controller!.text, '250');
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect((await ConfigFile.loadChat()).maxTokens, 250);
+  });
+
   testWidgets('the Chat tab saves on top of a raw edit, not over it', (
     tester,
   ) async {
