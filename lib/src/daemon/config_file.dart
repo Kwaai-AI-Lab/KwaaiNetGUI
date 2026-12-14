@@ -63,7 +63,7 @@ enum VpkMode {
 }
 
 /// Block counts `shard serve` accepts; anything else snaps to the nearest.
-const validBlockCounts = [4, 8, 16, 24, 32];
+const validBlockCounts = [4, 8, 16, 24, 32, 40];
 
 /// The daemon's `blocks` when the key is absent (and KWAAINET_BLOCKS unset).
 const defaultBlocks = 8;

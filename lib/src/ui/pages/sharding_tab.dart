@@ -300,7 +300,7 @@ String describeStaleness(Duration? d) {
 ///
 /// A node that never loaded one still announces its nominal range so it
 /// appears on the map — one block wide, `[0, 1)` by default. A real
-/// assignment is snapped to 4, 8, 16 or 32 blocks (`VALID_BLOCK_COUNTS` in
+/// assignment is snapped to at least 4 blocks (`VALID_BLOCK_COUNTS` in
 /// kwaai-cli's `shard_cmd.rs`), so nothing serving announces this narrow.
 bool isEmptyPeer(pb.BlockPeer p) => p.endBlock <= p.startBlock + 1;
 
