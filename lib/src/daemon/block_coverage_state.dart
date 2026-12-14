@@ -63,12 +63,12 @@ List<int> peerCounts(Iterable<pb.BlockPeer> peers, int totalBlocks) {
 }
 
 /// How likely a distributed inference is to succeed, judged by the block
-/// with the fewest peers serving it.
+/// with the fewest peers serving it. A block this node serves needs no peer.
 enum ReadinessLevel {
   /// No current coverage: not connected yet, or the feed has gone stale.
   unknown,
 
-  /// Every block has at least two peers.
+  /// Every block is served here or by at least two peers.
   ready,
 
   /// Some block has exactly one peer — it works until that peer drops.
@@ -79,7 +79,13 @@ enum ReadinessLevel {
 }
 
 class InferenceReadiness {
-  const InferenceReadiness(this.level, {this.worstBlock, this.worstCount});
+  const InferenceReadiness(
+    this.level, {
+    this.worstBlock,
+    this.worstCount,
+    this.localBlocks = 0,
+    this.totalBlocks = 0,
+  });
 
   static const unknown = InferenceReadiness(ReadinessLevel.unknown);
 
@@ -90,18 +96,45 @@ class InferenceReadiness {
   final int? worstBlock;
   final int? worstCount;
 
+  /// Blocks this node serves itself, and the model's total.
+  final int localBlocks;
+  final int totalBlocks;
+
   /// Readiness from one coverage update. Empty peers are left out, as the
   /// Sharding tab does by default: they announce block 0 without serving it.
-  factory InferenceReadiness.of(pb.BlockCoverageUpdate update) {
+  ///
+  /// A block this node serves is ready whoever else does: it needs no
+  /// network. [useSelf] and [usePeers] leave this node, or everyone else,
+  /// out — for routing that will not use them.
+  factory InferenceReadiness.of(
+    pb.BlockCoverageUpdate update, {
+    bool useSelf = true,
+    bool usePeers = true,
+  }) {
     final total = update.totalBlocks;
     if (total <= 0) return unknown;
-    final counts = peerCounts(
-      update.peers.where((p) => !isEmptyPeer(p)),
+    final serving = update.peers.where((p) => !isEmptyPeer(p));
+    final local = peerCounts(
+      useSelf ? serving.where((p) => p.isSelf) : const <pb.BlockPeer>[],
       total,
     );
-    var worst = 0;
-    for (var b = 1; b < total; b++) {
-      if (counts[b] < counts[worst]) worst = b;
+    final counts = peerCounts(
+      usePeers ? serving.where((p) => !p.isSelf) : const <pb.BlockPeer>[],
+      total,
+    );
+    final localBlocks = local.where((n) => n > 0).length;
+    // The first block with the fewest peers, among those not served here.
+    int? worst;
+    for (var b = 0; b < total; b++) {
+      if (local[b] > 0) continue;
+      if (worst == null || counts[b] < counts[worst]) worst = b;
+    }
+    if (worst == null) {
+      return InferenceReadiness(
+        ReadinessLevel.ready,
+        localBlocks: localBlocks,
+        totalBlocks: total,
+      );
     }
     final n = counts[worst];
     final level = switch (n) {
@@ -109,12 +142,23 @@ class InferenceReadiness {
       1 => ReadinessLevel.fragile,
       _ => ReadinessLevel.ready,
     };
-    return InferenceReadiness(level, worstBlock: worst, worstCount: n);
+    return InferenceReadiness(
+      level,
+      worstBlock: worst,
+      worstCount: n,
+      localBlocks: localBlocks,
+      totalBlocks: total,
+    );
   }
 
   /// One line for the send button's tooltip.
   String describe() => switch (level) {
     ReadinessLevel.unknown => 'Block coverage unknown',
+    ReadinessLevel.ready when localBlocks == totalBlocks =>
+      'This node serves every block',
+    ReadinessLevel.ready when localBlocks > 0 =>
+      'This node serves $localBlocks blocks; every other block has at '
+          'least $worstCount peers',
     ReadinessLevel.ready => 'Every block has at least $worstCount peers',
     ReadinessLevel.fragile =>
       'Block $worstBlock has a single peer — a dropout fails the request',

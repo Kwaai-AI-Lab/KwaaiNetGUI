@@ -1938,6 +1938,7 @@ class BlockPeer extends $pb.GeneratedMessage {
     $core.double? throughput,
     $core.double? trustScore,
     $core.String? trustTier,
+    $core.bool? isSelf,
   }) {
     final result = create();
     if (peerId != null) result.peerId = peerId;
@@ -1947,6 +1948,7 @@ class BlockPeer extends $pb.GeneratedMessage {
     if (throughput != null) result.throughput = throughput;
     if (trustScore != null) result.trustScore = trustScore;
     if (trustTier != null) result.trustTier = trustTier;
+    if (isSelf != null) result.isSelf = isSelf;
     return result;
   }
 
@@ -1970,6 +1972,7 @@ class BlockPeer extends $pb.GeneratedMessage {
     ..aD(5, _omitFieldNames ? '' : 'throughput')
     ..aD(6, _omitFieldNames ? '' : 'trustScore')
     ..aOS(7, _omitFieldNames ? '' : 'trustTier')
+    ..aOB(8, _omitFieldNames ? '' : 'isSelf')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2060,6 +2063,16 @@ class BlockPeer extends $pb.GeneratedMessage {
   $core.bool hasTrustTier() => $_has(6);
   @$pb.TagNumber(7)
   void clearTrustTier() => $_clearField(7);
+
+  /// This entry is the answering node's own shard.
+  @$pb.TagNumber(8)
+  $core.bool get isSelf => $_getBF(7);
+  @$pb.TagNumber(8)
+  set isSelf($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasIsSelf() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearIsSelf() => $_clearField(8);
 }
 
 /// Snapshot of which peers cover which blocks of the model.

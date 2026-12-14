@@ -12,6 +12,8 @@ pb.BlockPeer _peer(int start, int end) => pb.BlockPeer()
   ..startBlock = start
   ..endBlock = end;
 
+pb.BlockPeer _self(int start, int end) => _peer(start, end)..isSelf = true;
+
 pb.BlockCoverageUpdate _update(List<pb.BlockPeer> peers, {int total = 32}) =>
     pb.BlockCoverageUpdate()
       ..totalBlocks = total
@@ -48,6 +50,47 @@ void main() {
       );
       expect(r.level, ReadinessLevel.blocked);
       expect(r.worstBlock, 0);
+    });
+
+    test('a block this node serves is ready, even with no other peer', () {
+      final r = InferenceReadiness.of(
+        _update([_self(0, 16), _peer(16, 32), _peer(16, 32)]),
+      );
+      expect(r.level, ReadinessLevel.ready);
+      expect(r.localBlocks, 16);
+      expect(r.describe(), contains('This node serves 16 blocks'));
+
+      final all = InferenceReadiness.of(_update([_self(0, 32)]));
+      expect(all.level, ReadinessLevel.ready);
+      expect(all.describe(), 'This node serves every block');
+    });
+
+    test('blocks not served here still need peers', () {
+      final r = InferenceReadiness.of(_update([_self(0, 16), _peer(16, 32)]));
+      expect(r.level, ReadinessLevel.fragile);
+      expect(r.worstBlock, 16);
+      // Our own entry is not a peer for the blocks it serves.
+      final gap = InferenceReadiness.of(_update([_self(0, 16)]));
+      expect(gap.level, ReadinessLevel.blocked);
+      expect(gap.worstBlock, 16);
+    });
+
+    test('useSelf and usePeers leave this node or the others out', () {
+      final u = _update([_self(0, 32), _peer(0, 16), _peer(16, 32)]);
+      final never = InferenceReadiness.of(u, useSelf: false);
+      expect(never.level, ReadinessLevel.fragile);
+      expect(never.localBlocks, 0);
+
+      final only = InferenceReadiness.of(
+        _update([_self(0, 16), _peer(16, 32), _peer(16, 32)]),
+        usePeers: false,
+      );
+      expect(only.level, ReadinessLevel.blocked);
+      expect(only.worstBlock, 16);
+      expect(
+        InferenceReadiness.of(u, usePeers: false).level,
+        ReadinessLevel.ready,
+      );
     });
 
     test('no blocks reported is unknown', () {

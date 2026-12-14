@@ -852,6 +852,7 @@ const BlockPeer$json = {
     {'1': 'throughput', '3': 5, '4': 1, '5': 1, '10': 'throughput'},
     {'1': 'trust_score', '3': 6, '4': 1, '5': 1, '10': 'trustScore'},
     {'1': 'trust_tier', '3': 7, '4': 1, '5': 9, '10': 'trustTier'},
+    {'1': 'is_self', '3': 8, '4': 1, '5': 8, '10': 'isSelf'},
   ],
 };
 
@@ -861,7 +862,7 @@ final $typed_data.Uint8List blockPeerDescriptor = $convert.base64Decode(
     'gNUgpzdGFydEJsb2NrEhsKCWVuZF9ibG9jaxgDIAEoDVIIZW5kQmxvY2sSHwoLcHVibGljX25h'
     'bWUYBCABKAlSCnB1YmxpY05hbWUSHgoKdGhyb3VnaHB1dBgFIAEoAVIKdGhyb3VnaHB1dBIfCg'
     't0cnVzdF9zY29yZRgGIAEoAVIKdHJ1c3RTY29yZRIdCgp0cnVzdF90aWVyGAcgASgJUgl0cnVz'
-    'dFRpZXI=');
+    'dFRpZXISFwoHaXNfc2VsZhgIIAEoCFIGaXNTZWxm');
 
 @$core.Deprecated('Use blockCoverageUpdateDescriptor instead')
 const BlockCoverageUpdate$json = {
