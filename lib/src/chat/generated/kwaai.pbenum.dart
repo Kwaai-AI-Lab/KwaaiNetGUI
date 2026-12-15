@@ -363,6 +363,91 @@ class DhtRecordKind extends $pb.ProtobufEnum {
   const DhtRecordKind._(super.value, super.name);
 }
 
+class MediaKind extends $pb.ProtobufEnum {
+  static const MediaKind MEDIA_KIND_UNSPECIFIED =
+      MediaKind._(0, _omitEnumNames ? '' : 'MEDIA_KIND_UNSPECIFIED');
+  static const MediaKind MEDIA_KIND_AUDIO =
+      MediaKind._(1, _omitEnumNames ? '' : 'MEDIA_KIND_AUDIO');
+  static const MediaKind MEDIA_KIND_VIDEO =
+      MediaKind._(2, _omitEnumNames ? '' : 'MEDIA_KIND_VIDEO');
+
+  static const $core.List<MediaKind> values = <MediaKind>[
+    MEDIA_KIND_UNSPECIFIED,
+    MEDIA_KIND_AUDIO,
+    MEDIA_KIND_VIDEO,
+  ];
+
+  static final $core.List<MediaKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 2);
+  static MediaKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const MediaKind._(super.value, super.name);
+}
+
+class MediaFormat extends $pb.ProtobufEnum {
+  static const MediaFormat MEDIA_FORMAT_UNSPECIFIED =
+      MediaFormat._(0, _omitEnumNames ? '' : 'MEDIA_FORMAT_UNSPECIFIED');
+
+  /// Interleaved signed 16-bit little-endian.
+  static const MediaFormat MEDIA_FORMAT_PCM_S16LE =
+      MediaFormat._(1, _omitEnumNames ? '' : 'MEDIA_FORMAT_PCM_S16LE');
+
+  static const $core.List<MediaFormat> values = <MediaFormat>[
+    MEDIA_FORMAT_UNSPECIFIED,
+    MEDIA_FORMAT_PCM_S16LE,
+  ];
+
+  static final $core.List<MediaFormat?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 1);
+  static MediaFormat? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const MediaFormat._(super.value, super.name);
+}
+
+class MediaEventKind extends $pb.ProtobufEnum {
+  static const MediaEventKind MEDIA_EVENT_UNSPECIFIED =
+      MediaEventKind._(0, _omitEnumNames ? '' : 'MEDIA_EVENT_UNSPECIFIED');
+  static const MediaEventKind SPEECH_START =
+      MediaEventKind._(1, _omitEnumNames ? '' : 'SPEECH_START');
+
+  /// Best guess so far at the utterance in progress; replaced by later events.
+  static const MediaEventKind PARTIAL =
+      MediaEventKind._(2, _omitEnumNames ? '' : 'PARTIAL');
+  static const MediaEventKind SPEECH_END =
+      MediaEventKind._(3, _omitEnumNames ? '' : 'SPEECH_END');
+
+  /// The utterance's transcript; follows its SPEECH_END.
+  static const MediaEventKind FINAL =
+      MediaEventKind._(4, _omitEnumNames ? '' : 'FINAL');
+
+  /// TTS: the media_chunks that follow speak `text`.
+  static const MediaEventKind SEGMENT_START =
+      MediaEventKind._(5, _omitEnumNames ? '' : 'SEGMENT_START');
+
+  /// Model download: `done` of `total` bytes of file `text`.
+  static const MediaEventKind MODEL_PROGRESS =
+      MediaEventKind._(6, _omitEnumNames ? '' : 'MODEL_PROGRESS');
+
+  static const $core.List<MediaEventKind> values = <MediaEventKind>[
+    MEDIA_EVENT_UNSPECIFIED,
+    SPEECH_START,
+    PARTIAL,
+    SPEECH_END,
+    FINAL,
+    SEGMENT_START,
+    MODEL_PROGRESS,
+  ];
+
+  static final $core.List<MediaEventKind?> _byValue =
+      $pb.ProtobufEnum.$_initByValueList(values, 6);
+  static MediaEventKind? valueOf($core.int value) =>
+      value < 0 || value >= _byValue.length ? null : _byValue[value];
+
+  const MediaEventKind._(super.value, super.name);
+}
+
 class ConversationCache_State extends $pb.ProtobufEnum {
   /// Nothing cached for this conversation (first turn, an older
   /// peer on the route, or a daemon restart).

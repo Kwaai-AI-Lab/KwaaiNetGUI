@@ -647,6 +647,44 @@ class KwaaiRpcClient {
     return session.ragIngest(file: file, kb: kb, docName: docName);
   }
 
+  /// Open a speech op; see [SessionClient.openMedia].
+  Future<MediaOperation> openMedia(pb.MediaOpen open) async {
+    final session = await _sessionOrInit();
+    return session.openMedia(open);
+  }
+
+  /// The daemon's speech state. With [fetchModels] the call lasts as long as
+  /// the download, reporting through [onProgress] per file (total 0 when
+  /// unknown).
+  Future<pb.MediaStatus> mediaStatus({
+    bool fetchModels = false,
+    void Function(String file, int done, int total)? onProgress,
+  }) async {
+    final session = await _sessionOrInit();
+    var frames = session.mediaStatus(fetchModels: fetchModels);
+    if (!fetchModels) frames = frames.timeout(const Duration(seconds: 10));
+    pb.MediaStatus? reply;
+    await for (final f in frames) {
+      switch (f.whichBody()) {
+        case pb.ServerFrame_Body.mediaStatus:
+          reply = f.mediaStatus;
+        case pb.ServerFrame_Body.mediaEvent
+            when f.mediaEvent.kind == pb.MediaEventKind.MODEL_PROGRESS:
+          onProgress?.call(
+            f.mediaEvent.text,
+            f.mediaEvent.done.toInt(),
+            f.mediaEvent.total.toInt(),
+          );
+        default:
+          break;
+      }
+    }
+    if (reply == null) {
+      throw SessionOpError(code: 0, message: 'media_status returned no reply');
+    }
+    return reply;
+  }
+
   Future<void> _resetChannel({bool silent = false}) async {
     final ch = _channel;
     final path = _connectionPath;

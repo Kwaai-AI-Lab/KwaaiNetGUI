@@ -13,6 +13,7 @@ import '../../daemon/block_coverage_state.dart';
 import '../../daemon/daemon_controller.dart';
 import '../../daemon/daemon_state.dart';
 import '../../daemon/features_state.dart';
+import '../../media/voice_state.dart';
 import '../../settings.dart';
 import '../../tray/tray.dart';
 import '../../update/release_checker.dart';
@@ -29,6 +30,7 @@ import '../widgets/kwaai_chat_composer.dart';
 import '../widgets/kwaai_markdown_body.dart';
 import '../widgets/kwaai_status_bar.dart';
 import '../widgets/service_status_view.dart';
+import '../widgets/voice_controls.dart';
 import 'rag_tab.dart';
 import 'settings_page.dart';
 
@@ -639,6 +641,8 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
     final text = _controller.text.trim();
     final notifier = ref.read(chatTranscriptProvider(widget.path).notifier);
     if (text.isNotEmpty) {
+      // Anything still being transcribed would land in the cleared field.
+      ref.read(voiceControllerProvider.notifier).cancelListening();
       _controller.clear();
       notifier.send(text);
     } else if (_continues) {
@@ -661,6 +665,7 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
   }
 
   void _newChat() {
+    ref.read(voiceControllerProvider.notifier).cancelListening();
     _controller.clear();
     ref.read(chatTranscriptProvider(widget.path).notifier).newChat();
     _focusNode.requestFocus();
@@ -689,6 +694,13 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
     final continues =
         widget.path == ChatPath.shardRun && canContinue(transcript);
     final onSurface = Theme.of(context).colorScheme.onSurface;
+    final voiceOn =
+        widget.path == ChatPath.shardRun && ref.watch(voiceAvailableProvider);
+    ref.listen(voiceControllerProvider.select((s) => s.notice), (_, notice) {
+      if (notice == null) return;
+      showVoiceNotice(context, notice);
+      ref.read(voiceControllerProvider.notifier).clearNotice();
+    });
 
     // First time the input becomes usable, claim focus so the user
     // can start typing without clicking. Single-shot — doesn't yank
@@ -779,8 +791,19 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
                 ? null
                 : '${readiness.describe()}\n'
                       'Enter to send, Shift+Enter for newline',
+            beforeSend: voiceOn && connected
+                ? MicButton(
+                    controller: _controller,
+                    onAutoSend: () {
+                      if (!ref.read(chatStreamingProvider(widget.path))) {
+                        _send();
+                      }
+                    },
+                  )
+                : null,
           ),
         ),
+        if (voiceOn) ...[const SizedBox(width: 6), const AutoReadToggle()],
       ],
     );
 
@@ -1049,6 +1072,12 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
                                     : null,
                               ),
                       ),
+                    if (!isUser &&
+                        !msg.streaming &&
+                        msg.text.isNotEmpty &&
+                        widget.path == ChatPath.shardRun &&
+                        ref.watch(voiceAvailableProvider))
+                      SpeakMessageButton(message: msg),
                     // Errors are not rendered inline — they surface in the
                     // full-width bar above the composer, where they get the
                     // room to be read and can't be scrolled out of view.

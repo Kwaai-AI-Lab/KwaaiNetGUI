@@ -54,6 +54,8 @@ class Settings {
   static const _inferencePanelOpenKey = 'chat.inferencePanelOpen';
   static const _ragTopKKey = 'rag.topK';
   static const _ragMinScoreKey = 'rag.minScore';
+  static const _voiceAutoReadKey = 'voice.autoRead';
+  static const _voiceAutoSendKey = 'voice.autoSend';
 
   final SharedPreferences _prefs;
 
@@ -144,6 +146,20 @@ class Settings {
   /// Lowest score a RAG chunk may have. 0 keeps everything.
   /// Null = unset, which keeps everything.
   double? get ragMinScore => _prefs.getDouble(_ragMinScoreKey);
+
+  /// Speak each new reply aloud as it streams in.
+  bool get voiceAutoRead => _prefs.getBool(_voiceAutoReadKey) ?? false;
+
+  /// Send a dictated message as soon as the speaker pauses.
+  bool get voiceAutoSend => _prefs.getBool(_voiceAutoSendKey) ?? false;
+
+  Future<void> setVoiceAutoRead(bool v) async {
+    await _prefs.setBool(_voiceAutoReadKey, v);
+  }
+
+  Future<void> setVoiceAutoSend(bool v) async {
+    await _prefs.setBool(_voiceAutoSendKey, v);
+  }
 
   Future<void> setMode(DaemonMode m) async {
     await _prefs.setString(_modeKey, _serialize(m));
@@ -267,6 +283,11 @@ final inferencePanelVisibleProvider = Provider<bool>(
 /// [localChatEnabledProvider]: seeded by main.dart, written through by
 /// the Settings UI's Experimental tab, watched by the main page's tab bar.
 final ragEnabledProvider = StateProvider<bool>((_) => false);
+
+/// Mirrors of [Settings.voiceAutoRead] / [Settings.voiceAutoSend], seeded by
+/// main.dart.
+final voiceAutoReadProvider = StateProvider<bool>((_) => false);
+final voiceAutoSendProvider = StateProvider<bool>((_) => false);
 
 /// Riverpod-visible mirror of [Settings.skippedVersion]. The update
 /// banner / tray watch this so a "Skip" takes effect immediately without

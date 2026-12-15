@@ -160,6 +160,55 @@ final $typed_data.Uint8List dhtRecordKindDescriptor = $convert.base64Decode(
     'Cg1EaHRSZWNvcmRLaW5kEh8KG0RIVF9SRUNPUkRfS0lORF9VTlNQRUNJRklFRBAAEhsKF0RIVF'
     '9SRUNPUkRfS0lORF9SRUdVTEFSEAESHgoaREhUX1JFQ09SRF9LSU5EX0RJQ1RJT05BUlkQAg==');
 
+@$core.Deprecated('Use mediaKindDescriptor instead')
+const MediaKind$json = {
+  '1': 'MediaKind',
+  '2': [
+    {'1': 'MEDIA_KIND_UNSPECIFIED', '2': 0},
+    {'1': 'MEDIA_KIND_AUDIO', '2': 1},
+    {'1': 'MEDIA_KIND_VIDEO', '2': 2},
+  ],
+};
+
+/// Descriptor for `MediaKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List mediaKindDescriptor = $convert.base64Decode(
+    'CglNZWRpYUtpbmQSGgoWTUVESUFfS0lORF9VTlNQRUNJRklFRBAAEhQKEE1FRElBX0tJTkRfQV'
+    'VESU8QARIUChBNRURJQV9LSU5EX1ZJREVPEAI=');
+
+@$core.Deprecated('Use mediaFormatDescriptor instead')
+const MediaFormat$json = {
+  '1': 'MediaFormat',
+  '2': [
+    {'1': 'MEDIA_FORMAT_UNSPECIFIED', '2': 0},
+    {'1': 'MEDIA_FORMAT_PCM_S16LE', '2': 1},
+  ],
+};
+
+/// Descriptor for `MediaFormat`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List mediaFormatDescriptor = $convert.base64Decode(
+    'CgtNZWRpYUZvcm1hdBIcChhNRURJQV9GT1JNQVRfVU5TUEVDSUZJRUQQABIaChZNRURJQV9GT1'
+    'JNQVRfUENNX1MxNkxFEAE=');
+
+@$core.Deprecated('Use mediaEventKindDescriptor instead')
+const MediaEventKind$json = {
+  '1': 'MediaEventKind',
+  '2': [
+    {'1': 'MEDIA_EVENT_UNSPECIFIED', '2': 0},
+    {'1': 'SPEECH_START', '2': 1},
+    {'1': 'PARTIAL', '2': 2},
+    {'1': 'SPEECH_END', '2': 3},
+    {'1': 'FINAL', '2': 4},
+    {'1': 'SEGMENT_START', '2': 5},
+    {'1': 'MODEL_PROGRESS', '2': 6},
+  ],
+};
+
+/// Descriptor for `MediaEventKind`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List mediaEventKindDescriptor = $convert.base64Decode(
+    'Cg5NZWRpYUV2ZW50S2luZBIbChdNRURJQV9FVkVOVF9VTlNQRUNJRklFRBAAEhAKDFNQRUVDSF'
+    '9TVEFSVBABEgsKB1BBUlRJQUwQAhIOCgpTUEVFQ0hfRU5EEAMSCQoFRklOQUwQBBIRCg1TRUdN'
+    'RU5UX1NUQVJUEAUSEgoOTU9ERUxfUFJPR1JFU1MQBg==');
+
 @$core.Deprecated('Use clientFrameDescriptor instead')
 const ClientFrame$json = {
   '1': 'ClientFrame',
@@ -309,6 +358,42 @@ const ClientFrame$json = {
       '9': 0,
       '10': 'dhtRecords'
     },
+    {
+      '1': 'media_open',
+      '3': 30,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaOpen',
+      '9': 0,
+      '10': 'mediaOpen'
+    },
+    {
+      '1': 'media_chunk',
+      '3': 31,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaChunk',
+      '9': 0,
+      '10': 'mediaChunk'
+    },
+    {
+      '1': 'media_text',
+      '3': 32,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaText',
+      '9': 0,
+      '10': 'mediaText'
+    },
+    {
+      '1': 'media_status',
+      '3': 33,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaStatusRequest',
+      '9': 0,
+      '10': 'mediaStatus'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -334,7 +419,11 @@ final $typed_data.Uint8List clientFrameDescriptor = $convert.base64Decode(
     'ZV9kaXNjb3ZlcnkYECABKAsyIS5rd2FhaS52MS5TdG9yYWdlRGlzY292ZXJ5UmVxdWVzdEgAUh'
     'BzdG9yYWdlRGlzY292ZXJ5EjsKCnJhZ19kZWxldGUYGSABKAsyGi5rd2FhaS52MS5SYWdEZWxl'
     'dGVSZXF1ZXN0SABSCXJhZ0RlbGV0ZRI+CgtkaHRfcmVjb3JkcxgaIAEoCzIbLmt3YWFpLnYxLk'
-    'RodFJlY29yZHNSZXF1ZXN0SABSCmRodFJlY29yZHNCBgoEYm9keQ==');
+    'RodFJlY29yZHNSZXF1ZXN0SABSCmRodFJlY29yZHMSNAoKbWVkaWFfb3BlbhgeIAEoCzITLmt3'
+    'YWFpLnYxLk1lZGlhT3BlbkgAUgltZWRpYU9wZW4SNwoLbWVkaWFfY2h1bmsYHyABKAsyFC5rd2'
+    'FhaS52MS5NZWRpYUNodW5rSABSCm1lZGlhQ2h1bmsSNAoKbWVkaWFfdGV4dBggIAEoCzITLmt3'
+    'YWFpLnYxLk1lZGlhVGV4dEgAUgltZWRpYVRleHQSQQoMbWVkaWFfc3RhdHVzGCEgASgLMhwua3'
+    'dhYWkudjEuTWVkaWFTdGF0dXNSZXF1ZXN0SABSC21lZGlhU3RhdHVzQgYKBGJvZHk=');
 
 @$core.Deprecated('Use serverFrameDescriptor instead')
 const ServerFrame$json = {
@@ -503,6 +592,33 @@ const ServerFrame$json = {
       '9': 0,
       '10': 'conversationCache'
     },
+    {
+      '1': 'media_event',
+      '3': 30,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaEvent',
+      '9': 0,
+      '10': 'mediaEvent'
+    },
+    {
+      '1': 'media_chunk',
+      '3': 31,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaChunk',
+      '9': 0,
+      '10': 'mediaChunk'
+    },
+    {
+      '1': 'media_status',
+      '3': 32,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaStatus',
+      '9': 0,
+      '10': 'mediaStatus'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -529,7 +645,10 @@ final $typed_data.Uint8List serverFrameDescriptor = $convert.base64Decode(
     'I5CgpyYWdfZGVsZXRlGBkgASgLMhgua3dhYWkudjEuUmFnRGVsZXRlUmVwbHlIAFIJcmFnRGVs'
     'ZXRlEjwKC2RodF9yZWNvcmRzGBogASgLMhkua3dhYWkudjEuRGh0UmVjb3Jkc1JlcGx5SABSCm'
     'RodFJlY29yZHMSTAoSY29udmVyc2F0aW9uX2NhY2hlGB0gASgLMhsua3dhYWkudjEuQ29udmVy'
-    'c2F0aW9uQ2FjaGVIAFIRY29udmVyc2F0aW9uQ2FjaGVCBgoEYm9keQ==');
+    'c2F0aW9uQ2FjaGVIAFIRY29udmVyc2F0aW9uQ2FjaGUSNwoLbWVkaWFfZXZlbnQYHiABKAsyFC'
+    '5rd2FhaS52MS5NZWRpYUV2ZW50SABSCm1lZGlhRXZlbnQSNwoLbWVkaWFfY2h1bmsYHyABKAsy'
+    'FC5rd2FhaS52MS5NZWRpYUNodW5rSABSCm1lZGlhQ2h1bmsSOgoMbWVkaWFfc3RhdHVzGCAgAS'
+    'gLMhUua3dhYWkudjEuTWVkaWFTdGF0dXNIAFILbWVkaWFTdGF0dXNCBgoEYm9keQ==');
 
 @$core.Deprecated('Use conversationCacheDescriptor instead')
 const ConversationCache$json = {
@@ -1888,3 +2007,308 @@ const ChatToken$json = {
 final $typed_data.Uint8List chatTokenDescriptor = $convert.base64Decode(
     'CglDaGF0VG9rZW4SEgoEdGV4dBgBIAEoCVIEdGV4dBISCgRkb25lGAIgASgIUgRkb25lEigKDW'
     'ZpbmlzaF9yZWFzb24YAyABKAlIAFIMZmluaXNoUmVhc29uiAEBQhAKDl9maW5pc2hfcmVhc29u');
+
+@$core.Deprecated('Use mediaOpenDescriptor instead')
+const MediaOpen$json = {
+  '1': 'MediaOpen',
+  '2': [
+    {
+      '1': 'stt',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.SttTask',
+      '9': 0,
+      '10': 'stt'
+    },
+    {
+      '1': 'tts',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.TtsTask',
+      '9': 0,
+      '10': 'tts'
+    },
+  ],
+  '8': [
+    {'1': 'task'},
+  ],
+};
+
+/// Descriptor for `MediaOpen`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List mediaOpenDescriptor = $convert.base64Decode(
+    'CglNZWRpYU9wZW4SJQoDc3R0GAEgASgLMhEua3dhYWkudjEuU3R0VGFza0gAUgNzdHQSJQoDdH'
+    'RzGAIgASgLMhEua3dhYWkudjEuVHRzVGFza0gAUgN0dHNCBgoEdGFzaw==');
+
+@$core.Deprecated('Use sttTaskDescriptor instead')
+const SttTask$json = {
+  '1': 'SttTask',
+  '2': [
+    {
+      '1': 'language',
+      '3': 1,
+      '4': 1,
+      '5': 9,
+      '9': 0,
+      '10': 'language',
+      '17': true
+    },
+    {'1': 'partials', '3': 2, '4': 1, '5': 8, '10': 'partials'},
+    {
+      '1': 'vad_silence_ms',
+      '3': 3,
+      '4': 1,
+      '5': 13,
+      '9': 1,
+      '10': 'vadSilenceMs',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_language'},
+    {'1': '_vad_silence_ms'},
+  ],
+};
+
+/// Descriptor for `SttTask`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List sttTaskDescriptor = $convert.base64Decode(
+    'CgdTdHRUYXNrEh8KCGxhbmd1YWdlGAEgASgJSABSCGxhbmd1YWdliAEBEhoKCHBhcnRpYWxzGA'
+    'IgASgIUghwYXJ0aWFscxIpCg52YWRfc2lsZW5jZV9tcxgDIAEoDUgBUgx2YWRTaWxlbmNlTXOI'
+    'AQFCCwoJX2xhbmd1YWdlQhEKD192YWRfc2lsZW5jZV9tcw==');
+
+@$core.Deprecated('Use ttsTaskDescriptor instead')
+const TtsTask$json = {
+  '1': 'TtsTask',
+  '2': [
+    {'1': 'voice', '3': 1, '4': 1, '5': 9, '9': 0, '10': 'voice', '17': true},
+    {'1': 'speed', '3': 2, '4': 1, '5': 2, '9': 1, '10': 'speed', '17': true},
+  ],
+  '8': [
+    {'1': '_voice'},
+    {'1': '_speed'},
+  ],
+};
+
+/// Descriptor for `TtsTask`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List ttsTaskDescriptor = $convert.base64Decode(
+    'CgdUdHNUYXNrEhkKBXZvaWNlGAEgASgJSABSBXZvaWNliAEBEhkKBXNwZWVkGAIgASgCSAFSBX'
+    'NwZWVkiAEBQggKBl92b2ljZUIICgZfc3BlZWQ=');
+
+@$core.Deprecated('Use mediaTextDescriptor instead')
+const MediaText$json = {
+  '1': 'MediaText',
+  '2': [
+    {'1': 'text', '3': 1, '4': 1, '5': 9, '10': 'text'},
+    {'1': 'end', '3': 2, '4': 1, '5': 8, '10': 'end'},
+  ],
+};
+
+/// Descriptor for `MediaText`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List mediaTextDescriptor = $convert.base64Decode(
+    'CglNZWRpYVRleHQSEgoEdGV4dBgBIAEoCVIEdGV4dBIQCgNlbmQYAiABKAhSA2VuZA==');
+
+@$core.Deprecated('Use mediaChunkDescriptor instead')
+const MediaChunk$json = {
+  '1': 'MediaChunk',
+  '2': [
+    {'1': 'stream_id', '3': 1, '4': 1, '5': 13, '10': 'streamId'},
+    {
+      '1': 'kind',
+      '3': 2,
+      '4': 1,
+      '5': 14,
+      '6': '.kwaai.v1.MediaKind',
+      '10': 'kind'
+    },
+    {
+      '1': 'format',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.kwaai.v1.MediaFormat',
+      '10': 'format'
+    },
+    {'1': 'capture_ts_us', '3': 4, '4': 1, '5': 4, '10': 'captureTsUs'},
+    {'1': 'sample_rate', '3': 5, '4': 1, '5': 13, '10': 'sampleRate'},
+    {'1': 'channels', '3': 6, '4': 1, '5': 13, '10': 'channels'},
+    {'1': 'width', '3': 7, '4': 1, '5': 13, '10': 'width'},
+    {'1': 'height', '3': 8, '4': 1, '5': 13, '10': 'height'},
+    {'1': 'end', '3': 9, '4': 1, '5': 8, '10': 'end'},
+    {'1': 'data', '3': 10, '4': 1, '5': 12, '9': 0, '10': 'data'},
+  ],
+  '8': [
+    {'1': 'payload'},
+  ],
+};
+
+/// Descriptor for `MediaChunk`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List mediaChunkDescriptor = $convert.base64Decode(
+    'CgpNZWRpYUNodW5rEhsKCXN0cmVhbV9pZBgBIAEoDVIIc3RyZWFtSWQSJwoEa2luZBgCIAEoDj'
+    'ITLmt3YWFpLnYxLk1lZGlhS2luZFIEa2luZBItCgZmb3JtYXQYAyABKA4yFS5rd2FhaS52MS5N'
+    'ZWRpYUZvcm1hdFIGZm9ybWF0EiIKDWNhcHR1cmVfdHNfdXMYBCABKARSC2NhcHR1cmVUc1VzEh'
+    '8KC3NhbXBsZV9yYXRlGAUgASgNUgpzYW1wbGVSYXRlEhoKCGNoYW5uZWxzGAYgASgNUghjaGFu'
+    'bmVscxIUCgV3aWR0aBgHIAEoDVIFd2lkdGgSFgoGaGVpZ2h0GAggASgNUgZoZWlnaHQSEAoDZW'
+    '5kGAkgASgIUgNlbmQSFAoEZGF0YRgKIAEoDEgAUgRkYXRhQgkKB3BheWxvYWQ=');
+
+@$core.Deprecated('Use mediaEventDescriptor instead')
+const MediaEvent$json = {
+  '1': 'MediaEvent',
+  '2': [
+    {
+      '1': 'kind',
+      '3': 1,
+      '4': 1,
+      '5': 14,
+      '6': '.kwaai.v1.MediaEventKind',
+      '10': 'kind'
+    },
+    {'1': 'text', '3': 2, '4': 1, '5': 9, '10': 'text'},
+    {'1': 't_ms', '3': 3, '4': 1, '5': 4, '10': 'tMs'},
+    {'1': 'stream_id', '3': 4, '4': 1, '5': 13, '10': 'streamId'},
+    {'1': 'done', '3': 5, '4': 1, '5': 4, '10': 'done'},
+    {'1': 'total', '3': 6, '4': 1, '5': 4, '10': 'total'},
+  ],
+};
+
+/// Descriptor for `MediaEvent`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List mediaEventDescriptor = $convert.base64Decode(
+    'CgpNZWRpYUV2ZW50EiwKBGtpbmQYASABKA4yGC5rd2FhaS52MS5NZWRpYUV2ZW50S2luZFIEa2'
+    'luZBISCgR0ZXh0GAIgASgJUgR0ZXh0EhEKBHRfbXMYAyABKARSA3RNcxIbCglzdHJlYW1faWQY'
+    'BCABKA1SCHN0cmVhbUlkEhIKBGRvbmUYBSABKARSBGRvbmUSFAoFdG90YWwYBiABKARSBXRvdG'
+    'Fs');
+
+@$core.Deprecated('Use mediaStatusRequestDescriptor instead')
+const MediaStatusRequest$json = {
+  '1': 'MediaStatusRequest',
+  '2': [
+    {'1': 'fetch_models', '3': 1, '4': 1, '5': 8, '10': 'fetchModels'},
+  ],
+};
+
+/// Descriptor for `MediaStatusRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List mediaStatusRequestDescriptor = $convert.base64Decode(
+    'ChJNZWRpYVN0YXR1c1JlcXVlc3QSIQoMZmV0Y2hfbW9kZWxzGAEgASgIUgtmZXRjaE1vZGVscw'
+    '==');
+
+@$core.Deprecated('Use mediaStatusDescriptor instead')
+const MediaStatus$json = {
+  '1': 'MediaStatus',
+  '2': [
+    {'1': 'available', '3': 1, '4': 1, '5': 8, '10': 'available'},
+    {'1': 'worker_running', '3': 2, '4': 1, '5': 8, '10': 'workerRunning'},
+    {
+      '1': 'stt_models_present',
+      '3': 3,
+      '4': 1,
+      '5': 8,
+      '10': 'sttModelsPresent'
+    },
+    {
+      '1': 'tts_models_present',
+      '3': 4,
+      '4': 1,
+      '5': 8,
+      '10': 'ttsModelsPresent'
+    },
+    {'1': 'stt_loaded', '3': 5, '4': 1, '5': 8, '10': 'sttLoaded'},
+    {'1': 'tts_loaded', '3': 6, '4': 1, '5': 8, '10': 'ttsLoaded'},
+    {'1': 'stt_model', '3': 7, '4': 1, '5': 9, '10': 'sttModel'},
+    {'1': 'tts_voice', '3': 8, '4': 1, '5': 9, '10': 'ttsVoice'},
+  ],
+};
+
+/// Descriptor for `MediaStatus`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List mediaStatusDescriptor = $convert.base64Decode(
+    'CgtNZWRpYVN0YXR1cxIcCglhdmFpbGFibGUYASABKAhSCWF2YWlsYWJsZRIlCg53b3JrZXJfcn'
+    'VubmluZxgCIAEoCFINd29ya2VyUnVubmluZxIsChJzdHRfbW9kZWxzX3ByZXNlbnQYAyABKAhS'
+    'EHN0dE1vZGVsc1ByZXNlbnQSLAoSdHRzX21vZGVsc19wcmVzZW50GAQgASgIUhB0dHNNb2RlbH'
+    'NQcmVzZW50Eh0KCnN0dF9sb2FkZWQYBSABKAhSCXN0dExvYWRlZBIdCgp0dHNfbG9hZGVkGAYg'
+    'ASgIUgl0dHNMb2FkZWQSGwoJc3R0X21vZGVsGAcgASgJUghzdHRNb2RlbBIbCgl0dHNfdm9pY2'
+    'UYCCABKAlSCHR0c1ZvaWNl');
+
+@$core.Deprecated('Use workerInDescriptor instead')
+const WorkerIn$json = {
+  '1': 'WorkerIn',
+  '2': [
+    {
+      '1': 'open',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaOpen',
+      '9': 0,
+      '10': 'open'
+    },
+    {
+      '1': 'chunk',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaChunk',
+      '9': 0,
+      '10': 'chunk'
+    },
+    {
+      '1': 'text',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaText',
+      '9': 0,
+      '10': 'text'
+    },
+  ],
+  '8': [
+    {'1': 'body'},
+  ],
+};
+
+/// Descriptor for `WorkerIn`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List workerInDescriptor = $convert.base64Decode(
+    'CghXb3JrZXJJbhIpCgRvcGVuGAEgASgLMhMua3dhYWkudjEuTWVkaWFPcGVuSABSBG9wZW4SLA'
+    'oFY2h1bmsYAiABKAsyFC5rd2FhaS52MS5NZWRpYUNodW5rSABSBWNodW5rEikKBHRleHQYAyAB'
+    'KAsyEy5rd2FhaS52MS5NZWRpYVRleHRIAFIEdGV4dEIGCgRib2R5');
+
+@$core.Deprecated('Use workerOutDescriptor instead')
+const WorkerOut$json = {
+  '1': 'WorkerOut',
+  '2': [
+    {
+      '1': 'event',
+      '3': 1,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaEvent',
+      '9': 0,
+      '10': 'event'
+    },
+    {
+      '1': 'chunk',
+      '3': 2,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaChunk',
+      '9': 0,
+      '10': 'chunk'
+    },
+    {
+      '1': 'status',
+      '3': 3,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.MediaStatus',
+      '9': 0,
+      '10': 'status'
+    },
+  ],
+  '8': [
+    {'1': 'body'},
+  ],
+};
+
+/// Descriptor for `WorkerOut`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List workerOutDescriptor = $convert.base64Decode(
+    'CglXb3JrZXJPdXQSLAoFZXZlbnQYASABKAsyFC5rd2FhaS52MS5NZWRpYUV2ZW50SABSBWV2ZW'
+    '50EiwKBWNodW5rGAIgASgLMhQua3dhYWkudjEuTWVkaWFDaHVua0gAUgVjaHVuaxIvCgZzdGF0'
+    'dXMYAyABKAsyFS5rd2FhaS52MS5NZWRpYVN0YXR1c0gAUgZzdGF0dXNCBgoEYm9keQ==');
