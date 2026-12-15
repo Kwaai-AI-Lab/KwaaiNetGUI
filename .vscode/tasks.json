@@ -9,7 +9,7 @@
             "options": {
                 "cwd": "${workspaceFolder}"
             },
-            "dependsOn": ["Build kwaainet daemon (debug, mlx)"],
+            "dependsOn": ["Build kwaainet daemon (debug, mlx+voice)"],
             "problemMatcher": [],
             "presentation": {
                 "reveal": "silent",
@@ -20,10 +20,10 @@
         {
             // paths.dart runs ../KwaaiNet/core/target/debug/kwaainet; rebuild it
             // with MLX so a plain cargo build elsewhere can't leave it CPU-only.
-            "label": "Build kwaainet daemon (debug, mlx)",
+            "label": "Build kwaainet daemon (debug, mlx+voice)",
             "type": "shell",
             "command": "cargo",
-            "args": ["build", "-p", "kwaainet", "--bin", "kwaainet", "--features", "mlx"],
+            "args": ["build", "-p", "kwaainet", "--bin", "kwaainet", "--features", "mlx,voice"],
             "options": {
                 "cwd": "${workspaceFolder}/../KwaaiNet/core"
             },
