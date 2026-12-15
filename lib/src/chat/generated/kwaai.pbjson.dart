@@ -394,6 +394,15 @@ const ClientFrame$json = {
       '9': 0,
       '10': 'mediaStatus'
     },
+    {
+      '1': 'downloads',
+      '3': 34,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.DownloadsRequest',
+      '9': 0,
+      '10': 'downloads'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -423,7 +432,8 @@ final $typed_data.Uint8List clientFrameDescriptor = $convert.base64Decode(
     'YWFpLnYxLk1lZGlhT3BlbkgAUgltZWRpYU9wZW4SNwoLbWVkaWFfY2h1bmsYHyABKAsyFC5rd2'
     'FhaS52MS5NZWRpYUNodW5rSABSCm1lZGlhQ2h1bmsSNAoKbWVkaWFfdGV4dBggIAEoCzITLmt3'
     'YWFpLnYxLk1lZGlhVGV4dEgAUgltZWRpYVRleHQSQQoMbWVkaWFfc3RhdHVzGCEgASgLMhwua3'
-    'dhYWkudjEuTWVkaWFTdGF0dXNSZXF1ZXN0SABSC21lZGlhU3RhdHVzQgYKBGJvZHk=');
+    'dhYWkudjEuTWVkaWFTdGF0dXNSZXF1ZXN0SABSC21lZGlhU3RhdHVzEjoKCWRvd25sb2Fkcxgi'
+    'IAEoCzIaLmt3YWFpLnYxLkRvd25sb2Fkc1JlcXVlc3RIAFIJZG93bmxvYWRzQgYKBGJvZHk=');
 
 @$core.Deprecated('Use serverFrameDescriptor instead')
 const ServerFrame$json = {
@@ -619,6 +629,15 @@ const ServerFrame$json = {
       '9': 0,
       '10': 'mediaStatus'
     },
+    {
+      '1': 'downloads',
+      '3': 33,
+      '4': 1,
+      '5': 11,
+      '6': '.kwaai.v1.DownloadsUpdate',
+      '9': 0,
+      '10': 'downloads'
+    },
   ],
   '8': [
     {'1': 'body'},
@@ -648,7 +667,8 @@ final $typed_data.Uint8List serverFrameDescriptor = $convert.base64Decode(
     'c2F0aW9uQ2FjaGVIAFIRY29udmVyc2F0aW9uQ2FjaGUSNwoLbWVkaWFfZXZlbnQYHiABKAsyFC'
     '5rd2FhaS52MS5NZWRpYUV2ZW50SABSCm1lZGlhRXZlbnQSNwoLbWVkaWFfY2h1bmsYHyABKAsy'
     'FC5rd2FhaS52MS5NZWRpYUNodW5rSABSCm1lZGlhQ2h1bmsSOgoMbWVkaWFfc3RhdHVzGCAgAS'
-    'gLMhUua3dhYWkudjEuTWVkaWFTdGF0dXNIAFILbWVkaWFTdGF0dXNCBgoEYm9keQ==');
+    'gLMhUua3dhYWkudjEuTWVkaWFTdGF0dXNIAFILbWVkaWFTdGF0dXMSOQoJZG93bmxvYWRzGCEg'
+    'ASgLMhkua3dhYWkudjEuRG93bmxvYWRzVXBkYXRlSABSCWRvd25sb2Fkc0IGCgRib2R5');
 
 @$core.Deprecated('Use conversationCacheDescriptor instead')
 const ConversationCache$json = {
@@ -2312,3 +2332,61 @@ final $typed_data.Uint8List workerOutDescriptor = $convert.base64Decode(
     'CglXb3JrZXJPdXQSLAoFZXZlbnQYASABKAsyFC5rd2FhaS52MS5NZWRpYUV2ZW50SABSBWV2ZW'
     '50EiwKBWNodW5rGAIgASgLMhQua3dhYWkudjEuTWVkaWFDaHVua0gAUgVjaHVuaxIvCgZzdGF0'
     'dXMYAyABKAsyFS5rd2FhaS52MS5NZWRpYVN0YXR1c0gAUgZzdGF0dXNCBgoEYm9keQ==');
+
+@$core.Deprecated('Use downloadsRequestDescriptor instead')
+const DownloadsRequest$json = {
+  '1': 'DownloadsRequest',
+  '2': [
+    {'1': 'subscribe', '3': 1, '4': 1, '5': 8, '10': 'subscribe'},
+  ],
+};
+
+/// Descriptor for `DownloadsRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List downloadsRequestDescriptor = $convert.base64Decode(
+    'ChBEb3dubG9hZHNSZXF1ZXN0EhwKCXN1YnNjcmliZRgBIAEoCFIJc3Vic2NyaWJl');
+
+@$core.Deprecated('Use downloadsUpdateDescriptor instead')
+const DownloadsUpdate$json = {
+  '1': 'DownloadsUpdate',
+  '2': [
+    {
+      '1': 'downloads',
+      '3': 1,
+      '4': 3,
+      '5': 11,
+      '6': '.kwaai.v1.Download',
+      '10': 'downloads'
+    },
+  ],
+};
+
+/// Descriptor for `DownloadsUpdate`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List downloadsUpdateDescriptor = $convert.base64Decode(
+    'Cg9Eb3dubG9hZHNVcGRhdGUSMAoJZG93bmxvYWRzGAEgAygLMhIua3dhYWkudjEuRG93bmxvYW'
+    'RSCWRvd25sb2Fkcw==');
+
+@$core.Deprecated('Use downloadDescriptor instead')
+const Download$json = {
+  '1': 'Download',
+  '2': [
+    {'1': 'label', '3': 1, '4': 1, '5': 9, '10': 'label'},
+    {'1': 'file', '3': 2, '4': 1, '5': 9, '10': 'file'},
+    {'1': 'file_index', '3': 3, '4': 1, '5': 13, '10': 'fileIndex'},
+    {'1': 'file_count', '3': 4, '4': 1, '5': 13, '10': 'fileCount'},
+    {'1': 'done', '3': 5, '4': 1, '5': 4, '10': 'done'},
+    {'1': 'total', '3': 6, '4': 1, '5': 4, '10': 'total'},
+    {'1': 'started_unix', '3': 7, '4': 1, '5': 4, '10': 'startedUnix'},
+    {'1': 'error', '3': 8, '4': 1, '5': 9, '9': 0, '10': 'error', '17': true},
+  ],
+  '8': [
+    {'1': '_error'},
+  ],
+};
+
+/// Descriptor for `Download`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List downloadDescriptor = $convert.base64Decode(
+    'CghEb3dubG9hZBIUCgVsYWJlbBgBIAEoCVIFbGFiZWwSEgoEZmlsZRgCIAEoCVIEZmlsZRIdCg'
+    'pmaWxlX2luZGV4GAMgASgNUglmaWxlSW5kZXgSHQoKZmlsZV9jb3VudBgEIAEoDVIJZmlsZUNv'
+    'dW50EhIKBGRvbmUYBSABKARSBGRvbmUSFAoFdG90YWwYBiABKARSBXRvdGFsEiEKDHN0YXJ0ZW'
+    'RfdW5peBgHIAEoBFILc3RhcnRlZFVuaXgSGQoFZXJyb3IYCCABKAlIAFIFZXJyb3KIAQFCCAoG'
+    'X2Vycm9y');
