@@ -79,9 +79,14 @@ class Dictation {
       final op = await client.openMedia(
         pb.MediaOpen(stt: pb.SttTask(partials: true)),
       );
-      final d = Dictation._(op, rec, DictationText(base), onText, onFinal);
-      await d._run();
-      return d;
+      try {
+        final d = Dictation._(op, rec, DictationText(base), onText, onFinal);
+        await d._run();
+        return d;
+      } catch (_) {
+        await op.cancel();
+        rethrow;
+      }
     } catch (_) {
       await rec.dispose();
       rethrow;

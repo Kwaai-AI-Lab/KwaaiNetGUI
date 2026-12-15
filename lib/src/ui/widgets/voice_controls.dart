@@ -187,11 +187,25 @@ class _ModelDownloadDialogState extends ConsumerState<_ModelDownloadDialog> {
   bool _started = false;
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    // Reopened while a download runs: follow it.
+    if (ref.read(voiceControllerProvider).download != null) {
+      _started = true;
+      _follow();
+    }
+  }
+
   Future<void> _fetch() async {
     setState(() {
       _started = true;
       _error = null;
     });
+    await _follow();
+  }
+
+  Future<void> _follow() async {
     try {
       await ref.read(voiceControllerProvider.notifier).fetchModels();
       if (mounted) Navigator.of(context).pop(true);
@@ -245,9 +259,10 @@ class _ModelDownloadDialogState extends ConsumerState<_ModelDownloadDialog> {
         ),
       ),
       actions: [
+        // Hiding leaves the download running in the service.
         TextButton(
-          onPressed: busy ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Not now'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(busy ? 'Hide' : 'Not now'),
         ),
         FilledButton(
           onPressed: busy ? null : _fetch,
