@@ -39,7 +39,8 @@ Future<void> runVoiceAction(
       showVoiceNotice(
         context,
         'Microphone access is off. Allow KwaaiNet in your system '
-        'privacy settings, then try again.',
+        'privacy settings, then try again. If you started KwaaiNet from '
+        'VS Code or Terminal, macOS asks on behalf of that app instead.',
       );
     }
   } catch (e) {
