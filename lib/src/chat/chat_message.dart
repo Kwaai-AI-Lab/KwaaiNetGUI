@@ -28,6 +28,11 @@ class ChatMessage {
   /// as expandable details.
   ChatError? error;
 
+  /// Why the last attempt to continue this reply failed. Kept apart from
+  /// [error] so the reply itself stays whole: still sent as context, still
+  /// continuable. Not saved — it is about the attempt, not the reply.
+  ChatError? continueError;
+
   /// Why the reply ended: the daemon's "stop" or "length", or [stopped] when
   /// the user pressed Stop. Null while streaming or when no reason was given.
   String? finishReason;
@@ -39,7 +44,8 @@ class ChatMessage {
       role == 'assistant' &&
       !streaming &&
       error == null &&
-      text.isNotEmpty &&
+      // The daemon refuses to continue from blank text.
+      text.trim().isNotEmpty &&
       (finishReason == 'length' || finishReason == stopped);
 
   /// Saved form. [streaming] is left out: a reloaded message is never live.

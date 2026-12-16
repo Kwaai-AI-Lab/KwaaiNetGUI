@@ -267,6 +267,10 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     );
     final user = ChatMessage(role: 'user', text: prompt);
     final assistant = ChatMessage(role: 'assistant', text: '', streaming: true);
+    // A new turn supersedes any failed continue.
+    for (final m in state) {
+      m.continueError = null;
+    }
     state = [...state, user, assistant];
     return _stream(
       prompt,
@@ -307,15 +311,21 @@ What a vast and fascinating topic! Here are some bullet points about the univers
       ),
       pb.ChatTurn(role: 'assistant', content: assistant.text),
     ];
+    final original = (
+      text: assistant.text,
+      finishReason: assistant.finishReason,
+    );
     assistant
       ..streaming = true
-      ..finishReason = null;
+      ..finishReason = null
+      ..continueError = null;
     state = [...state];
     return _stream(
       prompt,
       messages,
       assistant,
       continueFinal: true,
+      restoreOnError: original,
       conversationId: conversationId,
       firstTurn: _sendableExchanges(prior).isEmpty,
     );
@@ -327,6 +337,7 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     List<pb.ChatTurn> messages,
     ChatMessage assistant, {
     bool continueFinal = false,
+    ({String text, String? finishReason})? restoreOnError,
     String? conversationId,
     bool firstTurn = false,
   }) {
@@ -440,9 +451,19 @@ What a vast and fascinating topic! Here are some bullet points about the univers
         // from raising the error bar. An *unsolicited* CANCELLED (the
         // daemon aborting on its own, subscription still live) does
         // arrive here and is surfaced normally, which is correct.
-        assistant.error = e is SessionOpError
+        final error = e is SessionOpError
             ? ChatError(code: e.code, message: e.message)
             : ChatError(code: 0, message: e.toString());
+        // A failed continue leaves the reply as it was — text, finish
+        // reason and its place in the context — and reports on the side.
+        if (restoreOnError case (:final text, :final finishReason)) {
+          assistant
+            ..text = text
+            ..finishReason = finishReason
+            ..continueError = error;
+        } else {
+          assistant.error = error;
+        }
         assistant.streaming = false;
         _forgetCache(conversationId);
         _flushBump();

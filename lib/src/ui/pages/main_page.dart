@@ -1022,7 +1022,8 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
                                     ? _StreamingDots(color: scheme.onSurface)
                                     // Cut off or stopped: still dots say
                                     // there is more, and Send fetches it.
-                                    : msg.continuable
+                                    : widget.path == ChatPath.shardRun &&
+                                          msg.continuable
                                     ? _StreamingDots(
                                         color: scheme.onSurface,
                                         animate: false,
@@ -1259,7 +1260,7 @@ class _ChatErrorBarState extends ConsumerState<_ChatErrorBar> {
     final messages = ref.watch(chatTranscriptProvider(widget.path));
     ChatError? latest;
     for (final m in messages) {
-      if (m.error != null) latest = m.error;
+      if ((m.error ?? m.continueError) case final e?) latest = e;
     }
     if (latest == null || identical(latest, _dismissed)) {
       return const SizedBox.shrink();

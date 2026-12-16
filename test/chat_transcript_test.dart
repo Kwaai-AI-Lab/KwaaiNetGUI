@@ -1226,6 +1226,85 @@ void main() {
       },
     );
 
+    test('a failed continue keeps the reply and reports on the side',
+        () async {
+      final client = _StubClient(const ['q0 answer']);
+      final container = containerFor(client);
+      container.read(contextExchangesProvider.notifier).state = 4;
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+      client.finishReason = 'length';
+      await notifier.send('q0');
+
+      // The daemon refuses, after streaming a little.
+      final failing = _ThrowingClient()..finishReason = 'stop';
+      container.updateOverrides([
+        kwaaiRpcClientProvider.overrideWithValue(failing),
+      ]);
+      await notifier.continueLast();
+
+      final msgs = container.read(chatTranscriptProvider(ChatPath.shardRun));
+      final reply = msgs.last;
+      expect(reply.text, 'q0 answer', reason: 'the failed tail is dropped');
+      expect(reply.finishReason, 'length');
+      expect(reply.error, isNull);
+      expect(reply.continueError, isNotNull);
+      expect(reply.toJson().containsKey('continueError'), isFalse);
+      expect(canContinue(msgs), isTrue, reason: 'it can be tried again');
+
+      // Still sent as context — and still the pinned first exchange.
+      container.updateOverrides([
+        kwaaiRpcClientProvider.overrideWithValue(client),
+      ]);
+      client.finishReason = 'stop';
+      await notifier.send('q1');
+      expect(render(client.sentConversations.last), [
+        'user:q0',
+        'assistant:q0 answer',
+        'user:q1',
+      ]);
+      expect(
+        container
+            .read(chatTranscriptProvider(ChatPath.shardRun))
+            .every((m) => m.continueError == null),
+        isTrue,
+        reason: 'a new turn clears it',
+      );
+    });
+
+    test('a blank partial does not continue', () {
+      final msgs = [
+        ChatMessage(role: 'user', text: 'q'),
+        ChatMessage(role: 'assistant', text: ' \n', finishReason: 'length'),
+      ];
+      expect(canContinue(msgs), isFalse);
+    });
+
+    test('a continue later on sends the same window and pin as its turn',
+        () async {
+      final client = _StubClient(const ['a']);
+      final container = containerFor(client);
+      container.read(contextExchangesProvider.notifier).state = 2;
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+      client.finishReason = 'stop';
+      for (var i = 0; i < 4; i++) {
+        await notifier.send('q$i');
+      }
+      client.finishReason = 'length';
+      await notifier.send('q4');
+      final turn = render(client.sentConversations.last);
+
+      await notifier.continueLast();
+      final cont = render(client.sentConversations.last);
+      expect(client.sentContinue.last, isTrue);
+      expect(cont, [...turn, 'assistant:a']);
+      expect(cont.first, 'user:q0', reason: 'the first exchange stays pinned');
+      expect(turn, isNot(contains('user:q1')), reason: 'the window moved on');
+    });
+
     test('the reason survives a save and reload', () {
       final m = ChatMessage(
         role: 'assistant',
