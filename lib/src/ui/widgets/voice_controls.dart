@@ -176,8 +176,8 @@ class SpeakMessageButton extends ConsumerWidget {
   }
 }
 
-/// Asks before the one-time model download, then runs it in the background:
-/// the downloads banner shows its progress, a snack bar says when it is done.
+/// Asks before the one-time model download, then runs it in the background;
+/// its progress shows in the app's downloads bar.
 Future<void> offerModelDownload(
   BuildContext context,
   WidgetRef ref,
@@ -198,8 +198,7 @@ Future<void> offerModelDownload(
       title: const Text('Download voice models?'),
       content: Text(
         '$what runs in the KwaaiNet service and needs its speech models '
-        '(about 500 MB, downloaded once from Hugging Face). Progress shows '
-        'in the bar at the top of the window.',
+        '(about 500 MB, downloaded once from Hugging Face).',
       ),
       actions: [
         TextButton(

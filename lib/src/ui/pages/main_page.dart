@@ -25,7 +25,6 @@ import '../theme/kwaai_theme.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/branded_title.dart';
 import '../widgets/chat_history_pane.dart';
-import '../widgets/downloads_banner.dart';
 import '../widgets/inference_panel.dart';
 import '../widgets/kwaai_chat_composer.dart';
 import '../widgets/kwaai_markdown_body.dart';
@@ -134,7 +133,6 @@ class _MainPageState extends ConsumerState<MainPage> {
               showPanelToggle: tabs[selectedTab].path == ChatPath.shardRun,
             ),
             const _UpdateBanner(),
-            const DownloadsBanner(),
             Expanded(
               child: IndexedStack(
                 index: selectedTab,

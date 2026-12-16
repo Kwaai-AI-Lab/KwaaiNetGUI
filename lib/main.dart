@@ -24,7 +24,9 @@ import 'src/ui/pages/main_page.dart';
 import 'src/ui/theme/theme_controller.dart';
 import 'src/ui/theme/theme_variants.dart';
 import 'src/ui/widgets/app_shell.dart';
+import 'src/daemon/bootstrap_health.dart';
 import 'src/ui/widgets/bootstrap_down_banner.dart';
+import 'src/ui/widgets/downloads_banner.dart';
 import 'src/window/close_handler.dart';
 import 'src/window/dock_icon.dart';
 import 'src/window/shutdown.dart';
@@ -299,11 +301,7 @@ class KwaainetGuiApp extends StatelessWidget {
                     // here there is neither.
                     Material(
                       color: Theme.of(context).scaffoldBackgroundColor,
-                      child: const BootstrapDownBanner(
-                        bottomRadius: BorderRadius.vertical(
-                          bottom: Radius.circular(kWindowRadius),
-                        ),
-                      ),
+                      child: const _BottomBars(),
                     ),
                   ],
                 ),
@@ -313,6 +311,29 @@ class KwaainetGuiApp extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// The app's bottom bars; only the lowest one shown follows the window's
+/// rounded corner.
+class _BottomBars extends ConsumerWidget {
+  const _BottomBars();
+
+  static const _radius = BorderRadius.vertical(
+    bottom: Radius.circular(kWindowRadius),
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final health = ref.watch(bootstrapHealthProvider).valueOrNull;
+    final bootstrapShown = showBootstrapDownBanner(health);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DownloadsBanner(bottomRadius: bootstrapShown ? null : _radius),
+        const BootstrapDownBanner(bottomRadius: _radius),
+      ],
     );
   }
 }

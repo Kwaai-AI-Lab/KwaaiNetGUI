@@ -6,9 +6,11 @@ import 'kwaai_status_bar.dart';
 
 /// Pinned bar while the node downloads a model (LLM weights, speech models),
 /// so a slow start reads as progress rather than a hang. A failure stays
-/// until dismissed.
+/// until dismissed. Mounted with the app's other bottom bars in `main.dart`.
 class DownloadsBanner extends ConsumerStatefulWidget {
-  const DownloadsBanner({super.key});
+  const DownloadsBanner({super.key, this.bottomRadius});
+
+  final BorderRadius? bottomRadius;
 
   @override
   ConsumerState<DownloadsBanner> createState() => _DownloadsBannerState();
@@ -28,6 +30,7 @@ class _DownloadsBannerState extends ConsumerState<DownloadsBanner> {
           : KwaaiStatusSeverity.info,
       icon: spec.failed ? null : Icons.downloading,
       message: spec.message,
+      bottomRadius: widget.bottomRadius,
       onDismiss: spec.failed
           ? () => setState(
               () => _dismissed.addAll(
