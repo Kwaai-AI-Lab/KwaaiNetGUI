@@ -657,10 +657,14 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
       widget.path == ChatPath.shardRun &&
       canContinue(ref.read(chatTranscriptProvider(widget.path)));
 
+  /// Stops the reply and reading it aloud, whichever is running.
   void _stop() {
-    // Asks the daemon to abort generation, not just this client's
-    // subscription — see ChatTranscriptNotifier.cancel.
-    ref.read(chatTranscriptProvider(widget.path).notifier).cancel();
+    if (ref.read(chatStreamingProvider(widget.path))) {
+      // Asks the daemon to abort generation, not just this client's
+      // subscription — see ChatTranscriptNotifier.cancel.
+      ref.read(chatTranscriptProvider(widget.path).notifier).cancel();
+    }
+    ref.read(voiceControllerProvider.notifier).stopReading();
     _focusNode.requestFocus();
   }
 
@@ -675,6 +679,9 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
   Widget build(BuildContext context) {
     final conn = ref.watch(kwaaiRpcConnectionProvider).valueOrNull;
     final streaming = ref.watch(chatStreamingProvider(widget.path));
+    final reading = ref.watch(
+      voiceControllerProvider.select((s) => s.speaking != null),
+    );
     final connected = conn == RpcConnection.connected;
     // Only the mesh path depends on block coverage; local chat runs alone.
     final readiness = connected && widget.path == ChatPath.shardRun
@@ -777,7 +784,7 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
             onSend: canSend ? _send : null,
             // Non-null only while streaming, which is what swaps the
             // send button over to stop.
-            onStop: streaming ? _stop : null,
+            onStop: streaming || reading ? _stop : null,
             // The hint shows only on an empty composer, which is
             // exactly when Send continues a cut-off reply.
             hintText: blocked

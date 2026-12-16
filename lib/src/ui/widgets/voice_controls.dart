@@ -78,8 +78,22 @@ class MicButton extends ConsumerWidget {
     final listening = ref.watch(
       voiceControllerProvider.select((s) => s.listening),
     );
+    final starting = ref.watch(
+      voiceControllerProvider.select((s) => s.micStarting),
+    );
     final voice = ref.read(voiceControllerProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
+    if (starting) {
+      return IconButton(
+        tooltip: 'Starting the microphone…',
+        style: _compact(scheme.onSurfaceVariant),
+        icon: const SizedBox.square(
+          dimension: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        onPressed: voice.cancelListening,
+      );
+    }
     return IconButton(
       tooltip: listening ? 'Stop dictation' : 'Dictate',
       isSelected: listening,
@@ -139,7 +153,8 @@ class AutoReadToggle extends ConsumerWidget {
   }
 }
 
-/// Small speaker under an assistant reply: read it aloud, or stop.
+/// Small speaker under an assistant reply: read it aloud from the start.
+/// Stopping is the chat's Stop button.
 class SpeakMessageButton extends ConsumerWidget {
   const SpeakMessageButton({super.key, required this.message});
 
@@ -152,7 +167,7 @@ class SpeakMessageButton extends ConsumerWidget {
     );
     final fg = Theme.of(context).colorScheme.onSurfaceVariant;
     return IconButton(
-      tooltip: speaking ? 'Stop' : 'Read aloud',
+      tooltip: 'Read aloud',
       visualDensity: VisualDensity.compact,
       iconSize: 16,
       style: IconButton.styleFrom(
@@ -161,11 +176,11 @@ class SpeakMessageButton extends ConsumerWidget {
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-      icon: Icon(speaking ? Icons.stop_circle_outlined : Icons.volume_up),
+      icon: const Icon(Icons.volume_up),
       onPressed: () => runVoiceAction(
         context,
         ref,
-        () => ref.read(voiceControllerProvider.notifier).toggleSpeak(message),
+        () => ref.read(voiceControllerProvider.notifier).speak(message),
       ),
     );
   }

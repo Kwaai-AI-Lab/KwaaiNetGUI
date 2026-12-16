@@ -67,27 +67,58 @@ class Dictation {
   Dictation._(this._op, this._rec, this._text, this._onText, this._onFinal);
 
   /// Throws [MicPermissionDenied] when the OS refuses the microphone.
+  /// The microphone starts before the op opens and its audio is held until
+  /// then, so nothing said after [onCapturing] is lost.
   static Future<Dictation> start(
     KwaaiRpcClient client, {
     required String base,
     required void Function(String text) onText,
     void Function(String text)? onFinal,
+    void Function()? onCapturing,
   }) async {
     final rec = AudioRecorder();
+    final chunker = PcmChunker();
+    final early = <Uint8List>[];
+    Dictation? d;
+    StreamSubscription<Uint8List>? mic;
     try {
       if (!await rec.hasPermission()) throw const MicPermissionDenied();
+      final audio = await rec.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: kSttSampleRate,
+          numChannels: 1,
+        ),
+      );
+      mic = audio.listen((b) {
+        for (final c in chunker.add(b)) {
+          d == null ? early.add(c) : d!._send(c);
+        }
+      });
+      onCapturing?.call();
       final op = await client.openMedia(
         pb.MediaOpen(stt: pb.SttTask(partials: true)),
       );
       try {
-        final d = Dictation._(op, rec, DictationText(base), onText, onFinal);
-        await d._run();
-        return d;
+        final started =
+            Dictation._(op, rec, DictationText(base), onText, onFinal)
+              .._mic = mic
+              .._chunker = chunker;
+        started._listen();
+        // No await between these two: later chunks go straight to the op.
+        d = started;
+        early.forEach(started._send);
+        early.clear();
+        return started;
       } catch (_) {
         await op.cancel();
         rethrow;
       }
     } catch (_) {
+      await mic?.cancel();
+      try {
+        await rec.stop();
+      } catch (_) {}
       await rec.dispose();
       rethrow;
     }
@@ -98,7 +129,7 @@ class Dictation {
   final DictationText _text;
   final void Function(String) _onText;
   final void Function(String)? _onFinal;
-  final _chunker = PcmChunker();
+  late PcmChunker _chunker;
   final _done = Completer<void>();
   StreamSubscription<Uint8List>? _mic;
   int _samples = 0;
@@ -110,7 +141,7 @@ class Dictation {
 
   bool get isFinished => _done.isCompleted;
 
-  Future<void> _run() async {
+  void _listen() {
     _op.frames.listen(
       _onFrame,
       onError: (Object e) {
@@ -122,18 +153,6 @@ class Dictation {
         if (!_done.isCompleted) _done.complete();
       },
     );
-    final audio = await _rec.startStream(
-      const RecordConfig(
-        encoder: AudioEncoder.pcm16bits,
-        sampleRate: kSttSampleRate,
-        numChannels: 1,
-      ),
-    );
-    _mic = audio.listen((b) {
-      for (final c in _chunker.add(b)) {
-        _send(c);
-      }
-    });
   }
 
   void _send(Uint8List bytes, {bool end = false}) {

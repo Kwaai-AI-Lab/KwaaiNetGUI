@@ -42,12 +42,17 @@ class ModelDownload {
 class VoiceState {
   const VoiceState({
     this.listening = false,
+    this.micStarting = false,
     this.speaking,
     this.download,
     this.notice,
   });
 
+  /// The microphone is capturing.
   final bool listening;
+
+  /// Dictation was asked for and the microphone is not capturing yet.
+  final bool micStarting;
 
   /// The message being read aloud, if any.
   final ChatMessage? speaking;
@@ -60,11 +65,13 @@ class VoiceState {
 
   VoiceState copyWith({
     bool? listening,
+    bool? micStarting,
     ChatMessage? Function()? speaking,
     ModelDownload? Function()? download,
     String? Function()? notice,
   }) => VoiceState(
     listening: listening ?? this.listening,
+    micStarting: micStarting ?? this.micStarting,
     speaking: speaking != null ? speaking() : this.speaking,
     download: download != null ? download() : this.download,
     notice: notice != null ? notice() : this.notice,
@@ -109,9 +116,10 @@ class VoiceController extends Notifier<VoiceState> {
   bool _listenPending = false;
   bool _speakPending = false;
 
-  // Per reply: how much was handed to TTS, and replies whose speech failed.
+  // Per reply: how much was handed to TTS, and replies auto-read leaves
+  // alone (speech failed, or the user stopped it).
   final _spoken = Expando<int>();
-  final _failed = Expando<bool>();
+  final _noAuto = Expando<bool>();
 
   bool get _micBusy => _listenPending || _dictation != null;
 
@@ -158,7 +166,7 @@ class VoiceController extends Notifier<VoiceState> {
   }) async {
     if (_micBusy) return;
     _listenPending = true;
-    state = state.copyWith(listening: true);
+    state = state.copyWith(micStarting: true);
     try {
       await stopSpeaking();
       await _requireModels(VoiceNeed.stt);
@@ -167,6 +175,12 @@ class VoiceController extends Notifier<VoiceState> {
         base: base,
         onText: onText,
         onFinal: onFinal,
+        // Red only once audio flows: words spoken earlier would be lost.
+        onCapturing: () {
+          if (_listenPending) {
+            state = state.copyWith(micStarting: false, listening: true);
+          }
+        },
       );
       if (!_listenPending) {
         // Cancelled while starting.
@@ -179,7 +193,7 @@ class VoiceController extends Notifier<VoiceState> {
         onError: (Object e) => _dictationEnded(d, e),
       );
     } catch (_) {
-      state = state.copyWith(listening: false);
+      state = state.copyWith(listening: false, micStarting: false);
       rethrow;
     } finally {
       _listenPending = false;
@@ -190,7 +204,7 @@ class VoiceController extends Notifier<VoiceState> {
   Future<void> stopListening() async {
     final d = _dictation;
     _listenPending = false;
-    state = state.copyWith(listening: false);
+    state = state.copyWith(listening: false, micStarting: false);
     await d?.stop().catchError((Object _) {});
   }
 
@@ -199,7 +213,9 @@ class VoiceController extends Notifier<VoiceState> {
     final d = _dictation;
     _dictation = null;
     _listenPending = false;
-    if (state.listening) state = state.copyWith(listening: false);
+    if (state.listening || state.micStarting) {
+      state = state.copyWith(listening: false, micStarting: false);
+    }
     await d?.cancel();
   }
 
@@ -212,14 +228,22 @@ class VoiceController extends Notifier<VoiceState> {
     );
   }
 
-  /// Read [m] aloud from the start; again on the same message stops it.
-  Future<void> toggleSpeak(ChatMessage m) async {
-    if (identical(state.speaking, m)) return stopSpeaking();
+  /// Read [m] aloud from the start.
+  Future<void> speak(ChatMessage m) async {
+    _noAuto[m] = null;
     await stopSpeaking();
     await _requireModels(VoiceNeed.tts);
     final p = await _startPlayback(m);
     p?.add(m.text);
     p?.finish();
+  }
+
+  /// The chat's Stop: ends speech, and auto-read leaves this reply alone
+  /// even while its last tokens arrive.
+  Future<void> stopReading() async {
+    final m = state.speaking ?? _autoMsg;
+    if (m != null) _noAuto[m] = true;
+    await stopSpeaking();
   }
 
   Future<void> stopSpeaking() async {
@@ -240,7 +264,7 @@ class VoiceController extends Notifier<VoiceState> {
       p = await SpeechPlayback.start(_client);
     } catch (e) {
       _speakPending = false;
-      _failed[m] = true;
+      _noAuto[m] = true;
       if (identical(state.speaking, m)) {
         state = state.copyWith(speaking: () => null, notice: () => '$e');
       }
@@ -262,7 +286,7 @@ class VoiceController extends Notifier<VoiceState> {
   }
 
   void _playbackEnded(SpeechPlayback p, ChatMessage m, Object? error) {
-    if (error != null && !isCancelled(error)) _failed[m] = true;
+    if (error != null && !isCancelled(error)) _noAuto[m] = true;
     if (!identical(_playback, p)) return;
     _playback = null;
     _autoMsg = null;
@@ -285,7 +309,7 @@ class VoiceController extends Notifier<VoiceState> {
       final start =
           !last.streaming ||
           !ref.read(voiceAutoReadProvider) ||
-          _failed[last] == true ||
+          _noAuto[last] == true ||
           _speakPending ||
           _micBusy;
       if (!start) unawaited(_followNew(last));
