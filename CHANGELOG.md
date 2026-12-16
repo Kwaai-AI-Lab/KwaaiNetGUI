@@ -4,6 +4,12 @@ All notable changes to KwaaiNet GUI are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Build
+- Flutter 3.50.1. Material now comes from the `material_ui` package, which
+  replaces the deprecated `package:flutter/material.dart` import.
+
 ## [0.6.0] - 2026-12-10
 
 Bundles kwaainet **v0.7.5**, which carries the daemon side of the chat context

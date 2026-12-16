@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A caption-bar filter checkbox: a scaled-down [Checkbox] and its label,
 /// sized to sit inline on a table's caption row rather than in a form.

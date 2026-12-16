@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'kwaai_theme.dart';
 import 'tooltip_kill_switch.dart';

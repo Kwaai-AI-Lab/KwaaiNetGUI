@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../window/window_focus.dart';
 import '../theme/kwaai_theme.dart';

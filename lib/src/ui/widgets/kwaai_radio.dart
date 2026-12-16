@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Themed radio option with a label and optional subtitle. Wrap a group in
 /// a `RadioGroup<T>` to bind the value.
