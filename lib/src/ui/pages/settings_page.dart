@@ -11,6 +11,7 @@ import '../../daemon/config_file.dart';
 import '../../daemon/daemon_controller.dart';
 import '../../daemon/daemon_state.dart';
 import '../../daemon/features_state.dart';
+import '../../media/voices.dart';
 import '../../daemon/paths.dart';
 import '../../settings.dart';
 import '../../update/release_checker.dart';
@@ -2695,6 +2696,11 @@ class _ExperimentalTab extends ConsumerWidget {
                     ref.read(voiceAutoSendProvider.notifier).state = v;
                   },
                 ),
+                const _TtsVoiceRow(),
+                const _Help(
+                  'Each voice reads in its own language. A new voice '
+                  'downloads the first time it reads.',
+                ),
                 const SizedBox(height: 8),
                 Text(
                   'The microphone and speaker buttons in Chat appear when '
@@ -3505,6 +3511,44 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
           ),
         );
       },
+    );
+  }
+}
+
+/// `media.tts.voice`, saved as soon as it changes.
+class _TtsVoiceRow extends ConsumerWidget {
+  const _TtsVoiceRow();
+
+  Future<void> _save(WidgetRef ref, String? voice) async {
+    try {
+      await ConfigFile.saveVoice(VoiceConfig(ttsVoice: voice));
+    } catch (e) {
+      ref.read(daemonErrorProvider.notifier).set('Could not save config: $e');
+    }
+    ref.invalidate(voiceConfigProvider);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(voiceConfigProvider).valueOrNull?.ttsVoice;
+    final known = ttsVoices.any((v) => v.id == current);
+    return _SettingRow(
+      label: 'Reading voice',
+      onReset: current == null ? null : () => _save(ref, null),
+      child: KwaaiDropdown<String>(
+        value: current,
+        hintText: defaultTtsVoice.label,
+        items: [
+          for (final v in ttsVoices)
+            KwaaiDropdownItem(value: v.id, label: v.label),
+          // Set outside the GUI to a voice this list predates.
+          if (current != null && !known)
+            KwaaiDropdownItem(value: current, label: current),
+        ],
+        onChanged: (v) {
+          if (v != null) _save(ref, v);
+        },
+      ),
     );
   }
 }

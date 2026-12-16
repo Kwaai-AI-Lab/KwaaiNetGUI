@@ -977,10 +977,16 @@ class SessionClient {
 
   /// `media_status`; with [fetchModels] the frames also carry download
   /// progress events before the final status.
-  Stream<pb.ServerFrame> mediaStatus({bool fetchModels = false}) => _open(
+  Stream<pb.ServerFrame> mediaStatus({
+    bool fetchModels = false,
+    String? ttsVoice,
+  }) => _open(
     (id) => pb.ClientFrame()
       ..id = Int64(id)
-      ..mediaStatus = (pb.MediaStatusRequest()..fetchModels = fetchModels),
+      ..mediaStatus = pb.MediaStatusRequest(
+        fetchModels: fetchModels,
+        ttsVoice: ttsVoice,
+      ),
   );
 
   void _sendFollowUp(int id, void Function(pb.ClientFrame) fill) {

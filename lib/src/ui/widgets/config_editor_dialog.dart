@@ -142,6 +142,7 @@ class _ConfigEditorDialogState extends ConsumerState<ConfigEditorDialog> {
     ref.read(featuresDraftProvider.notifier).reset(await ConfigFile.load());
     ref.invalidate(featuresProvider);
     ref.invalidate(chatConfigProvider);
+    ref.invalidate(voiceConfigProvider);
     ref.read(restartNeededProvider.notifier).mark();
     if (mounted) Navigator.of(context).pop();
   }

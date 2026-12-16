@@ -2203,13 +2203,25 @@ const MediaStatusRequest$json = {
   '1': 'MediaStatusRequest',
   '2': [
     {'1': 'fetch_models', '3': 1, '4': 1, '5': 8, '10': 'fetchModels'},
+    {
+      '1': 'tts_voice',
+      '3': 2,
+      '4': 1,
+      '5': 9,
+      '9': 0,
+      '10': 'ttsVoice',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_tts_voice'},
   ],
 };
 
 /// Descriptor for `MediaStatusRequest`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List mediaStatusRequestDescriptor = $convert.base64Decode(
-    'ChJNZWRpYVN0YXR1c1JlcXVlc3QSIQoMZmV0Y2hfbW9kZWxzGAEgASgIUgtmZXRjaE1vZGVscw'
-    '==');
+    'ChJNZWRpYVN0YXR1c1JlcXVlc3QSIQoMZmV0Y2hfbW9kZWxzGAEgASgIUgtmZXRjaE1vZGVscx'
+    'IgCgl0dHNfdm9pY2UYAiABKAlIAFIIdHRzVm9pY2WIAQFCDAoKX3R0c192b2ljZQ==');
 
 @$core.Deprecated('Use mediaStatusDescriptor instead')
 const MediaStatus$json = {

@@ -7,6 +7,7 @@ import '../chat/chat_message.dart';
 import '../chat/chat_state.dart';
 import '../chat/generated/kwaai.pb.dart' as pb;
 import '../chat/kwaai_rpc_client.dart';
+import '../daemon/config_file.dart';
 import '../settings.dart';
 import 'voice_input.dart';
 import 'voice_output.dart';
@@ -129,9 +130,13 @@ class VoiceController extends Notifier<VoiceState> {
 
   bool get _micBusy => _listenPending || _dictation != null;
 
+  /// The configured reading voice; null leaves it to the daemon. Read per
+  /// request because the speech worker reads its config only at start.
+  Future<String?> _ttsVoice() async => (await ConfigFile.loadVoice()).ttsVoice;
+
   /// Throws [VoiceUnavailable] or [VoiceModelsMissing].
   Future<void> _requireModels(VoiceNeed need) async {
-    final s = await _client.mediaStatus();
+    final s = await _client.mediaStatus(ttsVoice: await _ttsVoice());
     if (!s.available || !s.workerRunning) throw const VoiceUnavailable();
     final ok = switch (need) {
       VoiceNeed.stt => s.sttModelsPresent,
@@ -154,6 +159,7 @@ class VoiceController extends Notifier<VoiceState> {
     try {
       await _client.mediaStatus(
         fetchModels: true,
+        ttsVoice: await _ttsVoice(),
         onProgress: (file, done, total) => state = state.copyWith(
           download: () => ModelDownload(file, done, total),
         ),
@@ -268,7 +274,7 @@ class VoiceController extends Notifier<VoiceState> {
     state = state.copyWith(speaking: () => m);
     final SpeechSink p;
     try {
-      p = await startSpeech(_client);
+      p = await startSpeech(_client, voice: await _ttsVoice());
     } catch (e) {
       _speakPending = false;
       _noAuto[m] = true;

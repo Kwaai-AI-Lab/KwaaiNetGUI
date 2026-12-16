@@ -6906,9 +6906,11 @@ class MediaEvent extends $pb.GeneratedMessage {
 class MediaStatusRequest extends $pb.GeneratedMessage {
   factory MediaStatusRequest({
     $core.bool? fetchModels,
+    $core.String? ttsVoice,
   }) {
     final result = create();
     if (fetchModels != null) result.fetchModels = fetchModels;
+    if (ttsVoice != null) result.ttsVoice = ttsVoice;
     return result;
   }
 
@@ -6926,6 +6928,7 @@ class MediaStatusRequest extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
       createEmptyInstance: create)
     ..aOB(1, _omitFieldNames ? '' : 'fetchModels')
+    ..aOS(2, _omitFieldNames ? '' : 'ttsVoice')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6947,7 +6950,7 @@ class MediaStatusRequest extends $pb.GeneratedMessage {
       $pb.GeneratedMessage.$_defaultFor<MediaStatusRequest>(create);
   static MediaStatusRequest? _defaultInstance;
 
-  /// Download any missing default models first.
+  /// Download any missing models first.
   @$pb.TagNumber(1)
   $core.bool get fetchModels => $_getBF(0);
   @$pb.TagNumber(1)
@@ -6956,6 +6959,16 @@ class MediaStatusRequest extends $pb.GeneratedMessage {
   $core.bool hasFetchModels() => $_has(0);
   @$pb.TagNumber(1)
   void clearFetchModels() => $_clearField(1);
+
+  /// Check and fetch this TTS voice instead of the configured one.
+  @$pb.TagNumber(2)
+  $core.String get ttsVoice => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set ttsVoice($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTtsVoice() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTtsVoice() => $_clearField(2);
 }
 
 class MediaStatus extends $pb.GeneratedMessage {
@@ -7088,6 +7101,7 @@ class MediaStatus extends $pb.GeneratedMessage {
   @$pb.TagNumber(7)
   void clearSttModel() => $_clearField(7);
 
+  /// The voice tts_models_present describes.
   @$pb.TagNumber(8)
   $core.String get ttsVoice => $_getSZ(7);
   @$pb.TagNumber(8)
