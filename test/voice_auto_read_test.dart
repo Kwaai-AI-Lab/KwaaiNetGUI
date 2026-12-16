@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kwaainet_gui/src/chat/chat_message.dart';
+import 'package:kwaainet_gui/src/chat/generated/kwaai.pb.dart' as pb;
 import 'package:kwaainet_gui/src/chat/kwaai_rpc_client.dart';
 import 'package:kwaainet_gui/src/media/voice_output.dart';
 import 'package:kwaainet_gui/src/media/voice_state.dart';
@@ -13,6 +14,19 @@ class _Client extends KwaaiRpcClient {
   _Client() {
     setProbingEnabled(false);
   }
+
+  /// Every voice is downloaded.
+  @override
+  Future<pb.MediaStatus> mediaStatus({
+    bool fetchModels = false,
+    String? ttsVoice,
+    void Function(String file, int done, int total)? onProgress,
+  }) async => pb.MediaStatus(
+    available: true,
+    workerRunning: true,
+    ttsModelsPresent: true,
+    ttsVoice: ttsVoice,
+  );
 }
 
 /// Mirrors SpeechPlayback: text after finish or stop is dropped.

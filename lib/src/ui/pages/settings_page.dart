@@ -11,6 +11,7 @@ import '../../daemon/config_file.dart';
 import '../../daemon/daemon_controller.dart';
 import '../../daemon/daemon_state.dart';
 import '../../daemon/features_state.dart';
+import '../../media/voice_state.dart';
 import '../../media/voices.dart';
 import '../../daemon/paths.dart';
 import '../../settings.dart';
@@ -30,6 +31,7 @@ import '../widgets/kwaai_dropdown.dart';
 import '../widgets/kwaai_heading.dart';
 import '../widgets/kwaai_status_bar.dart';
 import '../widgets/kwaai_text_field.dart';
+import '../widgets/voice_controls.dart';
 import 'dht_tab.dart';
 import 'peers_tab.dart';
 import 'sharding_tab.dart';
@@ -3519,13 +3521,22 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
 class _TtsVoiceRow extends ConsumerWidget {
   const _TtsVoiceRow();
 
-  Future<void> _save(WidgetRef ref, String? voice) async {
+  Future<void> _save(BuildContext context, WidgetRef ref, String? voice) async {
     try {
       await ConfigFile.saveVoice(VoiceConfig(ttsVoice: voice));
     } catch (e) {
       ref.read(daemonErrorProvider.notifier).set('Could not save config: $e');
+      return;
     }
     ref.invalidate(voiceConfigProvider);
+    // Offer the new voice's download now rather than at the first reply.
+    final status = await ref.read(mediaStatusProvider.future);
+    if (status != null &&
+        status.workerRunning &&
+        !status.ttsModelsPresent &&
+        context.mounted) {
+      await offerModelDownload(context, ref, VoiceNeed.tts);
+    }
   }
 
   @override
@@ -3534,7 +3545,7 @@ class _TtsVoiceRow extends ConsumerWidget {
     final known = ttsVoices.any((v) => v.id == current);
     return _SettingRow(
       label: 'Reading voice',
-      onReset: current == null ? null : () => _save(ref, null),
+      onReset: current == null ? null : () => _save(context, ref, null),
       child: KwaaiDropdown<String>(
         value: current,
         hintText: defaultTtsVoice.label,
@@ -3546,7 +3557,7 @@ class _TtsVoiceRow extends ConsumerWidget {
             KwaaiDropdownItem(value: current, label: current),
         ],
         onChanged: (v) {
-          if (v != null) _save(ref, v);
+          if (v != null) _save(context, ref, v);
         },
       ),
     );
