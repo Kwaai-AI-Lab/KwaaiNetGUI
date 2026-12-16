@@ -84,9 +84,7 @@ void main() {
       expect(_textWith('EmptyPeerNumber'), findsNothing);
     });
 
-    testWidgets('come back, and count, once the box is ticked', (
-      tester,
-    ) async {
+    testWidgets('come back, and count, once the box is ticked', (tester) async {
       await tester.pumpWidget(_host(_update()));
       await tester.pumpAndSettle();
 

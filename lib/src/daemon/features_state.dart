@@ -101,6 +101,7 @@ class FeaturesDraftNotifier extends Notifier<ConfigSnapshot?> {
   /// back to `shard serve`.
   void setStartBlock(int? v) =>
       _update((s) => s.copyWith(startBlock: v, startBlockAuto: false));
+
   /// An emptied start-block field: back to the file's placement if that was
   /// automatic (so the recorded range survives), else unplaced.
   void clearStartBlock(ConfigSnapshot onDisk) => _update(

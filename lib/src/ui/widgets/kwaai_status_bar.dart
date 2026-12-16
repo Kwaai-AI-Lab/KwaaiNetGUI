@@ -95,9 +95,8 @@ class KwaaiStatusBar extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 // Neutral gray — keeps the dismiss affordance from
                 // competing with the severity color of the icon + wash.
-                foregroundColor: Theme.of(
-                  context,
-                ).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant
+                    .withValues(alpha: 0.6),
               ),
             ),
           ],

@@ -295,9 +295,8 @@ class _KwaaiDropdownState<T> extends State<KwaaiDropdown<T>> {
                     ),
                     child: Text(
                       _selectedLabel ?? '',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(height: 1.0),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(height: 1.0),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -367,9 +366,8 @@ class _MenuRowState<T> extends State<_MenuRow<T>> {
                 const SizedBox(width: 4),
                 Text(
                   widget.label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(height: 1.0, color: hoverFg),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(height: 1.0, color: hoverFg),
                 ),
               ],
             ),

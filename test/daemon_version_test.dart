@@ -10,7 +10,10 @@ void main() {
 
     test('ignores trailing whitespace and newlines', () {
       expect(DaemonController.parseVersionOutput('kwaainet 0.5.4\n'), '0.5.4');
-      expect(DaemonController.parseVersionOutput('  kwaainet 0.4.69  '), '0.4.69');
+      expect(
+        DaemonController.parseVersionOutput('  kwaainet 0.4.69  '),
+        '0.4.69',
+      );
     });
 
     test('takes only the first line, so update hints do not leak in', () {

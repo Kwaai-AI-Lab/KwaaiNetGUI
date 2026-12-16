@@ -14,9 +14,12 @@ void main() {
       expect(showBootstrapDownBanner(health()), isTrue);
     });
 
-    test('hides while the daemon is unreachable — not this banner\'s story', () {
-      expect(showBootstrapDownBanner(null), isFalse);
-    });
+    test(
+      'hides while the daemon is unreachable — not this banner\'s story',
+      () {
+        expect(showBootstrapDownBanner(null), isFalse);
+      },
+    );
 
     test('hides when any bootstrap is reachable', () {
       expect(showBootstrapDownBanner(health(reachable: 1)), isFalse);

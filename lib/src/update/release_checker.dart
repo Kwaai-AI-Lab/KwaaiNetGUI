@@ -193,9 +193,10 @@ class ReleaseChecker {
   /// normalized first, so a leading "v" on either side is fine.
   static bool isNewer(String latest, String current) {
     (int, int, int) parse(String s) {
-      final parts = normalizeVersion(
-        s,
-      ).split('.').map((p) => int.tryParse(p) ?? 0).toList();
+      final parts = normalizeVersion(s)
+          .split('.')
+          .map((p) => int.tryParse(p) ?? 0)
+          .toList();
       return (
         parts.isNotEmpty ? parts[0] : 0,
         parts.length > 1 ? parts[1] : 0,

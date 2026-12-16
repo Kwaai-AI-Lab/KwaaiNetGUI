@@ -283,9 +283,8 @@ class _ComposerField extends StatelessWidget {
     // leaves fontFamily null and lets the engine supply the system
     // face, so a standalone TextStyle would silently swap fonts and
     // change the very metrics being tuned.
-    final baseStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      leadingDistribution: TextLeadingDistribution.even,
-    );
+    final baseStyle = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(leadingDistribution: TextLeadingDistribution.even);
     final hintStyle = baseStyle?.copyWith(
       color: scheme.onSurfaceVariant.withValues(alpha: 0.55),
     );

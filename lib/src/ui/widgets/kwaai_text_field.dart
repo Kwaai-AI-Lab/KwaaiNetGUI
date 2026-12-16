@@ -111,18 +111,16 @@ class _KwaaiTextFieldState extends State<KwaaiTextField> {
         decoration: InputDecoration(
           hintText: widget.hintText,
           hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+            color: Theme.of(context).colorScheme.onSurfaceVariant
+                .withValues(alpha: 0.5),
           ),
           isDense: true,
           filled: true,
           fillColor: widget.enabled
               ? context.kwaai.inputBackground
               : Color.alphaBlend(
-                  Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.06),
+                  Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.06),
                   context.kwaai.inputBackground,
                 ),
           hoverColor: Colors.transparent,

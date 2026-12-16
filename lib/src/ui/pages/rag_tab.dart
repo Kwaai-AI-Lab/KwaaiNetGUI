@@ -267,7 +267,9 @@ class _RagReady extends ConsumerWidget {
               // space left over, and the input sits on the bottom edge.
               // Splitting them into siblings here would mean lifting the
               // result state up for no gain — nothing else reads it.
-              Expanded(child: _QuerySection(kb: kb, enabled: !remote)),
+              Expanded(
+                child: _QuerySection(kb: kb, enabled: !remote),
+              ),
             ],
           ),
         ),
@@ -575,19 +577,15 @@ class _DocumentPanelState extends ConsumerState<_DocumentPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Documents',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+              Text('Documents', style: Theme.of(context).textTheme.titleSmall),
               const SizedBox(height: 2),
               // Count and embedding model. The title bar's picker names
               // the KB but has no room to describe it, so the facts that
               // characterise it live here, above the list they describe.
               Text(
                 _kbSubtitle(widget.kb),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: onSurface.withValues(alpha: 0.6),
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: onSurface.withValues(alpha: 0.6)),
               ),
               const SizedBox(height: 8),
               // DropTarget wraps rather than replaces the zone so the same
@@ -713,9 +711,8 @@ class _IngestJobRow extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             statusText,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: statusColor),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: statusColor),
           ),
           if (job.status == RagJobStatus.running) ...[
             const SizedBox(height: 6),
@@ -778,9 +775,8 @@ class _DocumentList extends StatelessWidget {
     if (kb.documents.isEmpty) {
       return Text(
         'No documents yet. Add one above to make it searchable.',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: onSurface.withValues(alpha: 0.6),
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: onSurface.withValues(alpha: 0.6)),
       );
     }
     return Column(
@@ -916,9 +912,8 @@ class _DocumentRowState extends ConsumerState<_DocumentRow> {
                     Text(
                       '$n ${n == 1 ? 'chunk' : 'chunks'} · $n '
                       '${n == 1 ? 'vector' : 'vectors'}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: onSurface.withValues(alpha: 0.5),
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: onSurface.withValues(alpha: 0.5)),
                     ),
                 ],
               ),
@@ -1078,9 +1073,8 @@ class _QueryPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(
-      context,
-    ).colorScheme.onSurface.withValues(alpha: 0.55);
+    final muted = Theme.of(context).colorScheme.onSurface
+        .withValues(alpha: 0.55);
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -1171,9 +1165,8 @@ class _ChunkCard extends StatelessWidget {
                 child: Text(
                   chunk.doc,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: muted),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: muted),
                 ),
               ),
               const SizedBox(width: 6),

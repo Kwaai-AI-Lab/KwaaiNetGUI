@@ -27,9 +27,8 @@ class KwaaiCard extends StatelessWidget {
 
     final radius = borderRadius;
     final baseColor = ext.cardBackground;
-    final unfocusedTint = ColorScheme.of(
-      context,
-    ).onSurface.withValues(alpha: 0.04);
+    final unfocusedTint = ColorScheme.of(context).onSurface
+        .withValues(alpha: 0.04);
     final fillColor = focused
         ? baseColor
         : Color.alphaBlend(unfocusedTint, baseColor);

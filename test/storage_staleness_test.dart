@@ -23,13 +23,15 @@ void main() {
       expect(
         storageStaleAfter,
         greaterThan(daemonHeartbeat),
-        reason: 'a threshold at or below the heartbeat would flag every '
+        reason:
+            'a threshold at or below the heartbeat would flag every '
             'healthy quiet period as stale',
       );
       expect(
         storageStaleAfter - daemonHeartbeat,
         greaterThanOrEqualTo(const Duration(seconds: 30)),
-        reason: 'too little margin makes the cue flap on normal jitter — a '
+        reason:
+            'too little margin makes the cue flap on normal jitter — a '
             'round that dials every node can legitimately run long',
       );
     });
@@ -81,13 +83,12 @@ void main() {
       required double free,
       required pb.StorageReachability reach,
       int tenants = 0,
-    }) =>
-        pb.StoragePeer()
-          ..peerId = 'p${capacity.toStringAsFixed(0)}${free.toStringAsFixed(0)}'
-          ..capacityGb = capacity
-          ..capacityGbFree = free
-          ..tenantCount = tenants
-          ..reachability = reach;
+    }) => pb.StoragePeer()
+      ..peerId = 'p${capacity.toStringAsFixed(0)}${free.toStringAsFixed(0)}'
+      ..capacityGb = capacity
+      ..capacityGbFree = free
+      ..tenantCount = tenants
+      ..reachability = reach;
 
     const reachable = pb.StorageReachability.STORAGE_REACHABILITY_REACHABLE;
     const unreachable = pb.StorageReachability.STORAGE_REACHABILITY_UNREACHABLE;
@@ -176,12 +177,11 @@ void main() {
       double free, {
       pb.StorageReachability reach =
           pb.StorageReachability.STORAGE_REACHABILITY_REACHABLE,
-    }) =>
-        pb.StoragePeer()
-          ..peerId = id
-          ..capacityGb = free
-          ..capacityGbFree = free
-          ..reachability = reach;
+    }) => pb.StoragePeer()
+      ..peerId = id
+      ..capacityGb = free
+      ..capacityGbFree = free
+      ..reachability = reach;
 
     test('offsets by the free space of the peers ahead of it', () {
       final peers = [peer('a', 10), peer('b', 20), peer('c', 30)];
@@ -205,22 +205,30 @@ void main() {
       // zone, so they must not push later peers along it either.
       final peers = [
         peer('a', 10),
-        peer('skip', 999,
-            reach: pb.StorageReachability.STORAGE_REACHABILITY_UNREACHABLE),
-        peer('pending', 999,
-            reach: pb.StorageReachability.STORAGE_REACHABILITY_UNKNOWN),
+        peer(
+          'skip',
+          999,
+          reach: pb.StorageReachability.STORAGE_REACHABILITY_UNREACHABLE,
+        ),
+        peer(
+          'pending',
+          999,
+          reach: pb.StorageReachability.STORAGE_REACHABILITY_UNKNOWN,
+        ),
         peer('b', 20),
       ];
 
       expect(freeBandFor(peers, 'b').offsetGb, 10);
     });
 
-    test('is empty when nothing is selected or the peer cannot hold data',
-        () {
+    test('is empty when nothing is selected or the peer cannot hold data', () {
       final peers = [
         peer('a', 10),
-        peer('down', 50,
-            reach: pb.StorageReachability.STORAGE_REACHABILITY_UNREACHABLE),
+        peer(
+          'down',
+          50,
+          reach: pb.StorageReachability.STORAGE_REACHABILITY_UNREACHABLE,
+        ),
       ];
 
       expect(freeBandFor(peers, null).amountGb, 0);
@@ -241,17 +249,19 @@ void main() {
       double capacity, {
       pb.StorageReachability reach =
           pb.StorageReachability.STORAGE_REACHABILITY_UNREACHABLE,
-    }) =>
-        pb.StoragePeer()
-          ..peerId = id
-          ..capacityGb = capacity
-          ..capacityGbFree = 0
-          ..reachability = reach;
+    }) => pb.StoragePeer()
+      ..peerId = id
+      ..capacityGb = capacity
+      ..capacityGbFree = 0
+      ..reachability = reach;
 
     test('offsets by the capacity of the unreachable peers ahead of it', () {
       final peers = [
-        peer('up', 500,
-            reach: pb.StorageReachability.STORAGE_REACHABILITY_REACHABLE),
+        peer(
+          'up',
+          500,
+          reach: pb.StorageReachability.STORAGE_REACHABILITY_REACHABLE,
+        ),
         peer('a', 10),
         peer('b', 20),
       ];
@@ -263,8 +273,11 @@ void main() {
 
     test('is empty for a peer that is not in this zone', () {
       final peers = [
-        peer('up', 10,
-            reach: pb.StorageReachability.STORAGE_REACHABILITY_REACHABLE),
+        peer(
+          'up',
+          10,
+          reach: pb.StorageReachability.STORAGE_REACHABILITY_REACHABLE,
+        ),
         peer('a', 20),
       ];
 

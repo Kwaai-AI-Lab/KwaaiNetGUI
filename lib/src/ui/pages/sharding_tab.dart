@@ -404,9 +404,8 @@ class _CoverageHeader extends StatelessWidget {
             children: [
               Text(
                 update.dhtPrefix,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
                 overflow: TextOverflow.ellipsis,
               ),
               Text(
@@ -839,9 +838,8 @@ class _TableSection extends StatelessWidget {
                 Expanded(
                   child: Text(
                     caption,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(fontWeight: FontWeight.w600),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -906,10 +904,8 @@ class _ShowAllButton extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 'Show all',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: accent, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -941,9 +937,8 @@ class _PeerTable extends StatelessWidget {
       return Center(
         child: Text(
           emptyMessage,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       );
     }
@@ -1043,10 +1038,8 @@ class _TrustCell extends StatelessWidget {
       message: 'score ${peer.trustScore.toStringAsFixed(2)}',
       child: Text(
         peer.trustTier,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: color, fontWeight: FontWeight.w600),
       ),
     );
   }

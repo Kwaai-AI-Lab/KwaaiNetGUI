@@ -25,8 +25,9 @@ const _markerKey = Key('trailing-marker');
 Widget _marker() => const SizedBox(key: _markerKey, width: 12, height: 8);
 
 void main() {
-  testWidgets('trailing marker sits on the last line, not below it',
-      (tester) async {
+  testWidgets('trailing marker sits on the last line, not below it', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _host(KwaaiMarkdownBody(text: 'Hello world', trailing: _marker())),
     );
@@ -40,12 +41,16 @@ void main() {
     // Inline means: to the right of where the text starts, and
     // vertically overlapping it — not stacked underneath.
     expect(markerRect.left, greaterThan(textRect.left));
-    expect(markerRect.top, lessThan(textRect.bottom),
-        reason: 'marker dropped below the final line of text');
+    expect(
+      markerRect.top,
+      lessThan(textRect.bottom),
+      reason: 'marker dropped below the final line of text',
+    );
   });
 
-  testWidgets('marker trails the end of a multi-line paragraph',
-      (tester) async {
+  testWidgets('marker trails the end of a multi-line paragraph', (
+    tester,
+  ) async {
     // Long enough to wrap, so this verifies the marker follows the
     // *last* line rather than being pinned after the first.
     const long =
@@ -64,30 +69,44 @@ void main() {
 
     // Confirm the paragraph really did wrap, otherwise this test would
     // silently degrade into the single-line case above.
-    expect(textRect.height, greaterThan(30),
-        reason: 'test text should wrap onto multiple lines');
+    expect(
+      textRect.height,
+      greaterThan(30),
+      reason: 'test text should wrap onto multiple lines',
+    );
 
     // The marker belongs to the final line: its vertical centre sits in
     // the bottom portion of the paragraph's box, and it starts after
     // the left edge rather than beginning a fresh line.
-    expect(markerRect.center.dy, greaterThan(textRect.center.dy),
-        reason: 'marker should follow the last line, not an earlier one');
-    expect(markerRect.top, lessThan(textRect.bottom),
-        reason: 'marker dropped below the paragraph');
+    expect(
+      markerRect.center.dy,
+      greaterThan(textRect.center.dy),
+      reason: 'marker should follow the last line, not an earlier one',
+    );
+    expect(
+      markerRect.top,
+      lessThan(textRect.bottom),
+      reason: 'marker dropped below the paragraph',
+    );
   });
 
-  testWidgets('no sentinel leaks into the rendered text when trailing is null',
-      (tester) async {
-    await tester.pumpWidget(_host(const KwaaiMarkdownBody(text: 'Plain text')));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'no sentinel leaks into the rendered text when trailing is null',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(const KwaaiMarkdownBody(text: 'Plain text')),
+      );
+      await tester.pumpAndSettle();
 
-    // The private-use sentinel must never be visible to the user.
-    expect(find.textContaining(''), findsNothing);
-    expect(find.byKey(_markerKey), findsNothing);
-  });
+      // The private-use sentinel must never be visible to the user.
+      expect(find.textContaining(''), findsNothing);
+      expect(find.byKey(_markerKey), findsNothing);
+    },
+  );
 
-  testWidgets('markdown formatting still renders around the marker',
-      (tester) async {
+  testWidgets('markdown formatting still renders around the marker', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _host(
         KwaaiMarkdownBody(
@@ -105,8 +124,9 @@ void main() {
     expect(find.textContaining('trailing prose'), findsWidgets);
   });
 
-  testWidgets('unclosed markdown mid-stream still renders with a marker',
-      (tester) async {
+  testWidgets('unclosed markdown mid-stream still renders with a marker', (
+    tester,
+  ) async {
     // A realistic mid-stream snapshot: bold opened but not yet closed.
     await tester.pumpWidget(
       _host(

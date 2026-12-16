@@ -491,9 +491,8 @@ class _StorageHeader extends StatelessWidget {
             children: [
               Text(
                 summary,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
                 overflow: TextOverflow.ellipsis,
               ),
               Text(
@@ -503,9 +502,8 @@ class _StorageHeader extends StatelessWidget {
                     : '${totals.tenants} tenant(s) · '
                           '${totals.reachableCount} reachable · '
                           '${totals.unreachableCount} unreachable',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: onSurfaceVariant),
                 overflow: TextOverflow.ellipsis,
               ),
             ],
@@ -591,9 +589,8 @@ class _CapacityCylinder extends StatelessWidget {
           totals.pendingCount > 0
               ? 'Checking reachability…'
               : 'No storage capacity discovered',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: onSurfaceVariant),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: onSurfaceVariant),
         ),
       );
     }
@@ -825,9 +822,8 @@ class _TableSection extends StatelessWidget {
                   filtered
                       ? '${peers.length} node(s) — filtered'
                       : 'All storage nodes — ${peers.length}',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -877,10 +873,8 @@ class _ShowAllButton extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 'Show all',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: accent,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: accent, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -914,9 +908,8 @@ class _StorageNodeTable extends StatelessWidget {
       return Center(
         child: Text(
           emptyMessage,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       );
     }
@@ -1062,10 +1055,8 @@ class _ReachabilityCell extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: color, fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -1099,10 +1090,8 @@ class _TrustCell extends StatelessWidget {
       message: 'score ${peer.trustScore.toStringAsFixed(2)}',
       child: Text(
         peer.trustTier,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: color, fontWeight: FontWeight.w600),
       ),
     );
   }

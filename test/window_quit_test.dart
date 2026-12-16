@@ -76,20 +76,23 @@ void main() {
       expect(calls, ['setPreventClose', 'destroy']);
     });
 
-    test('runs beforeClose after the stop and before the window goes', () async {
-      final c = container();
-      final order = <String>[];
-      await performQuit(
-        c,
-        isWindows: true,
-        beforeClose: () async {
-          order.add('beforeClose:${calls.length}');
-          expect(c.read(shuttingDownProvider), isTrue);
-        },
-      );
-      expect(order, ['beforeClose:0']);
-      expect(calls, ['setPreventClose', 'close']);
-    });
+    test(
+      'runs beforeClose after the stop and before the window goes',
+      () async {
+        final c = container();
+        final order = <String>[];
+        await performQuit(
+          c,
+          isWindows: true,
+          beforeClose: () async {
+            order.add('beforeClose:${calls.length}');
+            expect(c.read(shuttingDownProvider), isTrue);
+          },
+        );
+        expect(order, ['beforeClose:0']);
+        expect(calls, ['setPreventClose', 'close']);
+      },
+    );
 
     // KwaaiNetGUI#17: Quit must leave a node the app only attached to.
     test('stops only a node the app started', () async {

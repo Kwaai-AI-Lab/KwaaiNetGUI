@@ -181,28 +181,32 @@ class _SlowClient extends _FakeClient {
 }
 
 void main() {
-  test('send appends user + assistant, streams tokens, clears streaming on done',
-      () async {
-    final container = ProviderContainer(
-      overrides: [
-        kwaaiRpcClientProvider.overrideWithValue(
-          _StubClient(const ['hello ', 'there']),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+  test(
+    'send appends user + assistant, streams tokens, clears streaming on done',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          kwaaiRpcClientProvider.overrideWithValue(
+            _StubClient(const ['hello ', 'there']),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    await container.read(chatTranscriptProvider(ChatPath.shardRun).notifier).send('hi');
+      await container
+          .read(chatTranscriptProvider(ChatPath.shardRun).notifier)
+          .send('hi');
 
-    final msgs = container.read(chatTranscriptProvider(ChatPath.shardRun));
-    expect(msgs, hasLength(2));
-    expect(msgs[0].role, 'user');
-    expect(msgs[0].text, 'hi');
-    expect(msgs[1].role, 'assistant');
-    expect(msgs[1].text, 'hello there');
-    expect(msgs[1].streaming, false);
-    expect(container.read(chatStreamingProvider(ChatPath.shardRun)), false);
-  });
+      final msgs = container.read(chatTranscriptProvider(ChatPath.shardRun));
+      expect(msgs, hasLength(2));
+      expect(msgs[0].role, 'user');
+      expect(msgs[0].text, 'hi');
+      expect(msgs[1].role, 'assistant');
+      expect(msgs[1].text, 'hello there');
+      expect(msgs[1].streaming, false);
+      expect(container.read(chatStreamingProvider(ChatPath.shardRun)), false);
+    },
+  );
 
   test('streaming is true while tokens are arriving', () async {
     final controller = StreamController<String>();
@@ -215,20 +219,28 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final send = container.read(chatTranscriptProvider(ChatPath.shardRun).notifier).send('hi');
+    final send = container
+        .read(chatTranscriptProvider(ChatPath.shardRun).notifier)
+        .send('hi');
     // Yield once so the StreamSubscription is wired up.
     await Future<void>.delayed(Duration.zero);
     expect(container.read(chatStreamingProvider(ChatPath.shardRun)), true);
 
     controller.add('a ');
     await Future<void>.delayed(Duration.zero);
-    expect(container.read(chatTranscriptProvider(ChatPath.shardRun)).last.text, 'a ');
+    expect(
+      container.read(chatTranscriptProvider(ChatPath.shardRun)).last.text,
+      'a ',
+    );
 
     controller.add('b');
     await controller.close();
     await send;
 
-    expect(container.read(chatTranscriptProvider(ChatPath.shardRun)).last.text, 'a b');
+    expect(
+      container.read(chatTranscriptProvider(ChatPath.shardRun)).last.text,
+      'a b',
+    );
     expect(container.read(chatStreamingProvider(ChatPath.shardRun)), false);
   });
 
@@ -240,29 +252,37 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    await container.read(chatTranscriptProvider(ChatPath.shardRun).notifier).send('   ');
+    await container
+        .read(chatTranscriptProvider(ChatPath.shardRun).notifier)
+        .send('   ');
     expect(container.read(chatTranscriptProvider(ChatPath.shardRun)), isEmpty);
   });
 
-  test('stream error surfaces on assistant message and clears streaming',
-      () async {
-    final container = ProviderContainer(
-      overrides: [
-        kwaaiRpcClientProvider.overrideWithValue(_ThrowingClient()),
-      ],
-    );
-    addTearDown(container.dispose);
+  test(
+    'stream error surfaces on assistant message and clears streaming',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          kwaaiRpcClientProvider.overrideWithValue(_ThrowingClient()),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    await container.read(chatTranscriptProvider(ChatPath.shardRun).notifier).send('hi');
-    final last = container.read(chatTranscriptProvider(ChatPath.shardRun)).last;
-    expect(last.role, 'assistant');
-    // Tokens that arrived before the error are preserved verbatim;
-    // the error lands on the message's `error` field for the UI to
-    // render in its distinct red badge.
-    expect(last.text, 'first ');
-    expect(last.error?.message, contains('boom'));
-    expect(last.streaming, false);
-  });
+      await container
+          .read(chatTranscriptProvider(ChatPath.shardRun).notifier)
+          .send('hi');
+      final last = container
+          .read(chatTranscriptProvider(ChatPath.shardRun))
+          .last;
+      expect(last.role, 'assistant');
+      // Tokens that arrived before the error are preserved verbatim;
+      // the error lands on the message's `error` field for the UI to
+      // render in its distinct red badge.
+      expect(last.text, 'first ');
+      expect(last.error?.message, contains('boom'));
+      expect(last.streaming, false);
+    },
+  );
 
   // Token arrivals are coalesced into a ~66ms window to bound markdown
   // re-parses. The risk that introduces is a *lost tail*: tokens that
@@ -270,59 +290,66 @@ void main() {
   // response is silently truncated. Each terminal path is covered
   // below — these fail if the flush is dropped from any of them.
 
-  test('tokens arriving inside the throttle window survive stream close',
-      () async {
-    final controller = StreamController<String>();
-    final container = ProviderContainer(
-      overrides: [
-        kwaaiRpcClientProvider.overrideWithValue(
-          _ControlledClient(controller.stream),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+  test(
+    'tokens arriving inside the throttle window survive stream close',
+    () async {
+      final controller = StreamController<String>();
+      final container = ProviderContainer(
+        overrides: [
+          kwaaiRpcClientProvider.overrideWithValue(
+            _ControlledClient(controller.stream),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
-    final send = notifier.send('hi');
-    await Future<void>.delayed(Duration.zero);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+      final send = notifier.send('hi');
+      await Future<void>.delayed(Duration.zero);
 
-    // First token opens the throttle window and renders immediately.
-    controller.add('a');
-    await Future<void>.delayed(Duration.zero);
+      // First token opens the throttle window and renders immediately.
+      controller.add('a');
+      await Future<void>.delayed(Duration.zero);
 
-    // These land while the window is still open, so they are not
-    // individually rendered — closing the stream must flush them.
-    controller.add('b');
-    controller.add('c');
-    await controller.close();
-    await send;
+      // These land while the window is still open, so they are not
+      // individually rendered — closing the stream must flush them.
+      controller.add('b');
+      controller.add('c');
+      await controller.close();
+      await send;
 
-    expect(
-      container.read(chatTranscriptProvider(ChatPath.shardRun)).last.text,
-      'abc',
-    );
-  });
+      expect(
+        container.read(chatTranscriptProvider(ChatPath.shardRun)).last.text,
+        'abc',
+      );
+    },
+  );
 
-  test('tokens buffered in the throttle window survive a stream error',
-      () async {
-    final container = ProviderContainer(
-      overrides: [
-        kwaaiRpcClientProvider.overrideWithValue(_ThrowingClient()),
-      ],
-    );
-    addTearDown(container.dispose);
+  test(
+    'tokens buffered in the throttle window survive a stream error',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          kwaaiRpcClientProvider.overrideWithValue(_ThrowingClient()),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    await container
-        .read(chatTranscriptProvider(ChatPath.shardRun).notifier)
-        .send('hi');
+      await container
+          .read(chatTranscriptProvider(ChatPath.shardRun).notifier)
+          .send('hi');
 
-    // The partial token preceding the throw must still be visible, so a
-    // truncated answer shows what it managed to produce.
-    final last = container.read(chatTranscriptProvider(ChatPath.shardRun)).last;
-    expect(last.text, 'first ');
-    expect(last.streaming, false);
-  });
+      // The partial token preceding the throw must still be visible, so a
+      // truncated answer shows what it managed to produce.
+      final last = container
+          .read(chatTranscriptProvider(ChatPath.shardRun))
+          .last;
+      expect(last.text, 'first ');
+      expect(last.streaming, false);
+    },
+  );
 
   test('cancel flushes buffered tokens and clears streaming', () async {
     final controller = StreamController<String>();
@@ -335,8 +362,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     unawaited(notifier.send('hi'));
     await Future<void>.delayed(Duration.zero);
 
@@ -369,8 +397,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     unawaited(notifier.send('hi'));
     await Future<void>.delayed(Duration.zero);
     controller.add('partial');
@@ -379,8 +408,9 @@ void main() {
     notifier.cancel();
     await Future<void>.delayed(Duration.zero);
 
-    expect(client.cancelledOps, [client.operationId],
-        reason: 'the daemon should be told to stop the in-flight op');
+    expect(client.cancelledOps, [
+      client.operationId,
+    ], reason: 'the daemon should be told to stop the in-flight op');
   });
 
   test('newChat also stops an in-flight daemon operation', () async {
@@ -391,8 +421,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     unawaited(notifier.send('hi'));
     await Future<void>.delayed(Duration.zero);
     controller.add('partial');
@@ -401,8 +432,9 @@ void main() {
     notifier.newChat();
     await Future<void>.delayed(Duration.zero);
 
-    expect(client.cancelledOps, [client.operationId],
-        reason: 'abandoning a transcript should not leave the daemon running');
+    expect(client.cancelledOps, [
+      client.operationId,
+    ], reason: 'abandoning a transcript should not leave the daemon running');
   });
 
   test('a completed stream is not cancelled afterwards', () async {
@@ -412,8 +444,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     await notifier.send('hi');
 
     // The op finished on its own; a later stop must not target a
@@ -423,34 +456,38 @@ void main() {
     expect(client.cancelledOps, isEmpty);
   });
 
-  test('a user-requested stop keeps partial text and raises no error',
-      () async {
-    final client = _CancellingClient();
-    final container = ProviderContainer(
-      overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
-    );
-    addTearDown(container.dispose);
+  test(
+    'a user-requested stop keeps partial text and raises no error',
+    () async {
+      final client = _CancellingClient();
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
-    unawaited(notifier.send('hi'));
-    await Future<void>.delayed(Duration.zero);
-    // Stop: sends the Cancel, and the stub answers with CANCELLED the
-    // way the daemon does.
-    notifier.cancel();
-    await Future<void>.delayed(Duration.zero);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+      unawaited(notifier.send('hi'));
+      await Future<void>.delayed(Duration.zero);
+      // Stop: sends the Cancel, and the stub answers with CANCELLED the
+      // way the daemon does.
+      notifier.cancel();
+      await Future<void>.delayed(Duration.zero);
 
-    final last = container.read(chatTranscriptProvider(ChatPath.shardRun)).last;
-    // Stopping is deliberate, so the daemon's CANCELLED acknowledgement
-    // must not surface as a failure. This works because cancel() drops
-    // the subscription synchronously, so the acknowledgement lands on a
-    // dead subscription and onError never runs — assert the observable
-    // outcome rather than the mechanism.
-    expect(last.text, 'partial ');
-    expect(last.error, isNull,
-        reason: 'a deliberate stop is not a failure');
-    expect(last.streaming, false);
-  });
+      final last = container
+          .read(chatTranscriptProvider(ChatPath.shardRun))
+          .last;
+      // Stopping is deliberate, so the daemon's CANCELLED acknowledgement
+      // must not surface as a failure. This works because cancel() drops
+      // the subscription synchronously, so the acknowledgement lands on a
+      // dead subscription and onError never runs — assert the observable
+      // outcome rather than the mechanism.
+      expect(last.text, 'partial ');
+      expect(last.error, isNull, reason: 'a deliberate stop is not a failure');
+      expect(last.streaming, false);
+    },
+  );
 
   test('an unsolicited CANCELLED is still surfaced as an error', () async {
     final client = _CancellingClient();
@@ -459,8 +496,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     unawaited(notifier.send('hi'));
     await Future<void>.delayed(Duration.zero);
 
@@ -471,8 +509,11 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     final last = container.read(chatTranscriptProvider(ChatPath.shardRun)).last;
-    expect(last.error?.code, 4,
-        reason: 'a daemon-initiated abort is a real failure');
+    expect(
+      last.error?.code,
+      4,
+      reason: 'a daemon-initiated abort is a real failure',
+    );
     expect(last.text, 'partial ');
   });
 
@@ -487,8 +528,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     unawaited(notifier.send('hi'));
     await Future<void>.delayed(Duration.zero);
     controller.add('a');
@@ -504,23 +546,30 @@ void main() {
     expect(container.read(chatTranscriptProvider(ChatPath.shardRun)), isEmpty);
   });
 
-  test('a run sent with the panel closed still ends the panel\'s run', () async {
-    final container = ProviderContainer(
-      overrides: [
-        kwaaiRpcClientProvider.overrideWithValue(_StubClient(const ['ok'])),
-      ],
-    );
-    addTearDown(container.dispose);
+  test(
+    'a run sent with the panel closed still ends the panel\'s run',
+    () async {
+      final container = ProviderContainer(
+        overrides: [
+          kwaaiRpcClientProvider.overrideWithValue(_StubClient(const ['ok'])),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    await container
-        .read(chatTranscriptProvider(ChatPath.shardRun).notifier)
-        .send('hi');
+      await container
+          .read(chatTranscriptProvider(ChatPath.shardRun).notifier)
+          .send('hi');
 
-    final log = container.read(inferenceEventsProvider);
-    expect(log.startedAt, isNotNull, reason: 'the previous run is not current');
-    expect(log.eventsRequested, isFalse);
-    expect(log.running, isFalse, reason: 'no event stream will end it');
-  });
+      final log = container.read(inferenceEventsProvider);
+      expect(
+        log.startedAt,
+        isNotNull,
+        reason: 'the previous run is not current',
+      );
+      expect(log.eventsRequested, isFalse);
+      expect(log.running, isFalse, reason: 'no event stream will end it');
+    },
+  );
 
   test('a slow run raises a notice, not an error', () async {
     final client = _SlowClient();
@@ -529,8 +578,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     unawaited(notifier.send('hi'));
     await Future<void>.delayed(Duration.zero);
 
@@ -559,15 +609,19 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     final send = notifier.send('hi');
     await Future<void>.delayed(Duration.zero);
     client.slow.add(
       const SessionSlowNotice(elapsed: Duration(seconds: 45), active: true),
     );
     await Future<void>.delayed(Duration.zero);
-    expect(container.read(chatSlowNoticeProvider(ChatPath.shardRun)), isNotNull);
+    expect(
+      container.read(chatSlowNoticeProvider(ChatPath.shardRun)),
+      isNotNull,
+    );
 
     client.finish();
     await send;
@@ -585,15 +639,19 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     final send = notifier.send('hi');
     await Future<void>.delayed(Duration.zero);
     client.slow.add(
       const SessionSlowNotice(elapsed: Duration(seconds: 45), active: true),
     );
     await Future<void>.delayed(Duration.zero);
-    expect(container.read(chatSlowNoticeProvider(ChatPath.shardRun)), isNotNull);
+    expect(
+      container.read(chatSlowNoticeProvider(ChatPath.shardRun)),
+      isNotNull,
+    );
 
     client.token('hello');
     await Future<void>.delayed(Duration.zero);
@@ -621,8 +679,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final notifier =
-        container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    final notifier = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
     unawaited(notifier.send('hi'));
     await Future<void>.delayed(Duration.zero);
     client.slow.add(
@@ -636,8 +695,9 @@ void main() {
   });
 
   group('conversation context', () {
-    List<String> render(List<pb.ChatTurn> turns) =>
-        [for (final t in turns) '${t.role}:${t.content}'];
+    List<String> render(List<pb.ChatTurn> turns) => [
+      for (final t in turns) '${t.role}:${t.content}',
+    ];
 
     test('a second send carries the first exchange', () async {
       final client = _StubClient(const ['answer']);
@@ -645,15 +705,19 @@ void main() {
         overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
 
       await notifier.send('first');
       await notifier.send('second');
 
       expect(render(client.sentConversations[0]), ['user:first']);
-      expect(render(client.sentConversations[1]),
-          ['user:first', 'assistant:answer', 'user:second']);
+      expect(render(client.sentConversations[1]), [
+        'user:first',
+        'assistant:answer',
+        'user:second',
+      ]);
     });
 
     test('newChat starts the next send without context', () async {
@@ -662,8 +726,9 @@ void main() {
         overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
 
       await notifier.send('first');
       notifier.newChat();
@@ -685,16 +750,19 @@ void main() {
         ChatMessage(role: 'user', text: 'empty'),
         ChatMessage(role: 'assistant', text: ''),
       ];
-      expect(render(conversationTurns(prior, 'next')),
-          ['user:kept', 'assistant:yes', 'user:next']);
+      expect(render(conversationTurns(prior, 'next')), [
+        'user:kept',
+        'assistant:yes',
+        'user:next',
+      ]);
     });
 
     List<ChatMessage> exchanges(int n, {int from = 0}) => [
-          for (var i = from; i < from + n; i++) ...[
-            ChatMessage(role: 'user', text: 'q$i'),
-            ChatMessage(role: 'assistant', text: 'a$i'),
-          ],
-        ];
+      for (var i = from; i < from + n; i++) ...[
+        ChatMessage(role: 'user', text: 'q$i'),
+        ChatMessage(role: 'assistant', text: 'a$i'),
+      ],
+    ];
 
     test('past the limit the window jumps to half of it', () {
       final prior = exchanges(15);
@@ -703,10 +771,14 @@ void main() {
       expect(render(turns).first, 'user:q10');
       expect(render(turns).last, 'user:next');
 
-      expect(render(conversationTurns(prior, 'next', exchanges: 1)),
-          ['user:q14', 'assistant:a14', 'user:next']);
-      expect(render(conversationTurns(prior, 'next', exchanges: 0)),
-          ['user:next']);
+      expect(render(conversationTurns(prior, 'next', exchanges: 1)), [
+        'user:q14',
+        'assistant:a14',
+        'user:next',
+      ]);
+      expect(render(conversationTurns(prior, 'next', exchanges: 0)), [
+        'user:next',
+      ]);
     });
 
     test('the window start holds still until the limit is passed', () {
@@ -731,7 +803,8 @@ void main() {
         final prior = exchanges(n);
         start = contextWindowStart(prior, from: start, exchanges: 4);
         return render(
-            conversationTurns(prior, 'p$n', exchanges: 4, windowStart: start));
+          conversationTurns(prior, 'p$n', exchanges: 4, windowStart: start),
+        );
       }
 
       turnAt(5); // jumps here
@@ -754,8 +827,10 @@ void main() {
         ...exchanges(1, from: 3),
       ];
       expect(contextWindowStart(prior, exchanges: 4), 0);
-      expect(render(conversationTurns(prior, 'next', exchanges: 4)).first,
-          'user:q0');
+      expect(
+        render(conversationTurns(prior, 'next', exchanges: 4)).first,
+        'user:q0',
+      );
       // Five sendable exchanges: the start lands on a sendable one.
       final more = [...prior, ...exchanges(1, from: 4)];
       final start = contextWindowStart(more, exchanges: 4);
@@ -766,30 +841,39 @@ void main() {
       expect(contextWindowStart(exchanges(2), from: 40, exchanges: 4), 0);
     });
 
-    test('a send keeps the window start between turns, newChat resets it',
-        () async {
-      final client = _StubClient(const ['answer']);
-      final container = ProviderContainer(
-        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
-      );
-      addTearDown(container.dispose);
-      container.read(contextExchangesProvider.notifier).state = 2;
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+    test(
+      'a send keeps the window start between turns, newChat resets it',
+      () async {
+        final client = _StubClient(const ['answer']);
+        final container = ProviderContainer(
+          overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+        );
+        addTearDown(container.dispose);
+        container.read(contextExchangesProvider.notifier).state = 2;
+        final notifier = container.read(
+          chatTranscriptProvider(ChatPath.shardRun).notifier,
+        );
 
-      for (var i = 0; i < 5; i++) {
-        await notifier.send('q$i');
-      }
-      List<String> firsts() => [
-            for (final c in client.sentConversations) render(c).first,
-          ];
-      // Window of 2: jumps to leave 1 once 3 exchanges precede, then holds.
-      expect(firsts(), ['user:q0', 'user:q0', 'user:q0', 'user:q2', 'user:q2']);
+        for (var i = 0; i < 5; i++) {
+          await notifier.send('q$i');
+        }
+        List<String> firsts() => [
+          for (final c in client.sentConversations) render(c).first,
+        ];
+        // Window of 2: jumps to leave 1 once 3 exchanges precede, then holds.
+        expect(firsts(), [
+          'user:q0',
+          'user:q0',
+          'user:q0',
+          'user:q2',
+          'user:q2',
+        ]);
 
-      notifier.newChat();
-      await notifier.send('fresh');
-      expect(render(client.sentConversations.last), ['user:fresh']);
-    });
+        notifier.newChat();
+        await notifier.send('fresh');
+        expect(render(client.sentConversations.last), ['user:fresh']);
+      },
+    );
 
     pb.ConversationCache report(
       String id,
@@ -814,15 +898,17 @@ void main() {
       _ControlledClient client,
       StreamController<String> tokens,
       ChatTranscriptNotifier notifier,
-    }) setUpRun() {
+    })
+    setUpRun() {
       final tokens = StreamController<String>();
       final client = _ControlledClient(tokens.stream);
       final container = ProviderContainer(
         overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
       return (
         container: container,
         client: client,
@@ -838,8 +924,13 @@ void main() {
       final id = t.container.read(activeConversationIdProvider)!;
 
       // The decision carries the previous run's expiry; it must not stick.
-      final decision = report(id, pb.ConversationCache_State.HIT,
-          reused: 900, cached: 900, expires: 1);
+      final decision = report(
+        id,
+        pb.ConversationCache_State.HIT,
+        reused: 900,
+        cached: 900,
+        expires: 1,
+      );
       t.client.onCache!(decision);
       expect(t.container.read(chatCacheDecisionProvider)!.report, decision);
       expect(t.container.read(conversationCacheProvider)[id], isNull);
@@ -848,34 +939,47 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(t.container.read(chatCacheDecisionProvider), isNull);
 
-      final last = report(id, pb.ConversationCache_State.HIT,
-          cached: 1000, expires: 123);
+      final last = report(
+        id,
+        pb.ConversationCache_State.HIT,
+        cached: 1000,
+        expires: 123,
+      );
       t.client.onCache!(last);
-      expect(t.container.read(chatCacheDecisionProvider), isNull,
-          reason: 'the final report must not resurrect the decision');
+      expect(
+        t.container.read(chatCacheDecisionProvider),
+        isNull,
+        reason: 'the final report must not resurrect the decision',
+      );
 
       await t.tokens.close();
       await done;
       expect(t.container.read(conversationCacheProvider)[id], last);
     });
 
-    test('a fallback report replaces the decision before the first token',
-        () async {
-      final t = setUpRun();
-      final done = t.notifier.send('hi');
-      await Future<void>.delayed(Duration.zero);
-      final id = t.container.read(activeConversationIdProvider)!;
+    test(
+      'a fallback report replaces the decision before the first token',
+      () async {
+        final t = setUpRun();
+        final done = t.notifier.send('hi');
+        await Future<void>.delayed(Duration.zero);
+        final id = t.container.read(activeConversationIdProvider)!;
 
-      t.client.onCache!(
-          report(id, pb.ConversationCache_State.HIT, reused: 900));
-      final fallback = report(id, pb.ConversationCache_State.MISS,
-          prefill: 4000);
-      t.client.onCache!(fallback);
-      expect(t.container.read(chatCacheDecisionProvider)!.report, fallback);
+        t.client.onCache!(
+          report(id, pb.ConversationCache_State.HIT, reused: 900),
+        );
+        final fallback = report(
+          id,
+          pb.ConversationCache_State.MISS,
+          prefill: 4000,
+        );
+        t.client.onCache!(fallback);
+        expect(t.container.read(chatCacheDecisionProvider)!.report, fallback);
 
-      await t.tokens.close();
-      await done;
-    });
+        await t.tokens.close();
+        await done;
+      },
+    );
 
     test('an errored run forgets the conversation cache', () async {
       final tokens = StreamController<String>();
@@ -887,8 +991,9 @@ void main() {
       t.client.onCache!(report(id, pb.ConversationCache_State.NONE));
       t.tokens.add('a');
       await Future<void>.delayed(Duration.zero);
-      t.client.onCache!(report(id, pb.ConversationCache_State.NONE,
-          cached: 10, expires: 5));
+      t.client.onCache!(
+        report(id, pb.ConversationCache_State.NONE, cached: 10, expires: 5),
+      );
       await t.tokens.close();
       await first;
       expect(t.container.read(conversationCacheProvider)[id], isNotNull);
@@ -902,34 +1007,52 @@ void main() {
       final second = n2.send('one');
       await Future<void>.delayed(Duration.zero);
       final id2 = c2.read(activeConversationIdProvider)!;
-      c2.read(conversationCacheProvider.notifier).record(
-          id2, report(id2, pb.ConversationCache_State.HIT, cached: 5));
-      failing.onCache!(report(id2, pb.ConversationCache_State.HIT,
-          reused: 5, cached: 5, expires: 9));
+      c2
+          .read(conversationCacheProvider.notifier)
+          .record(id2, report(id2, pb.ConversationCache_State.HIT, cached: 5));
+      failing.onCache!(
+        report(
+          id2,
+          pb.ConversationCache_State.HIT,
+          reused: 5,
+          cached: 5,
+          expires: 9,
+        ),
+      );
       tokens.addError(SessionOpError(code: 3, message: 'down'));
       await second;
       expect(c2.read(conversationCacheProvider)[id2], isNull);
     });
 
-    test('a cancel forgets the cache, and its late report is ignored',
-        () async {
-      final t = setUpRun();
-      final done = t.notifier.send('hi');
-      await Future<void>.delayed(Duration.zero);
-      final id = t.container.read(activeConversationIdProvider)!;
-      t.container.read(conversationCacheProvider.notifier).record(
-          id, report(id, pb.ConversationCache_State.HIT, cached: 5));
-      final late = t.client.onCache!;
+    test(
+      'a cancel forgets the cache, and its late report is ignored',
+      () async {
+        final t = setUpRun();
+        final done = t.notifier.send('hi');
+        await Future<void>.delayed(Duration.zero);
+        final id = t.container.read(activeConversationIdProvider)!;
+        t.container
+            .read(conversationCacheProvider.notifier)
+            .record(id, report(id, pb.ConversationCache_State.HIT, cached: 5));
+        final late = t.client.onCache!;
 
-      t.notifier.cancel();
-      expect(t.container.read(conversationCacheProvider)[id], isNull);
-      late(report(id, pb.ConversationCache_State.HIT,
-          reused: 5, cached: 5, expires: 9));
-      expect(t.container.read(conversationCacheProvider)[id], isNull);
-      expect(t.container.read(chatCacheDecisionProvider), isNull);
-      await t.tokens.close();
-      unawaited(done);
-    });
+        t.notifier.cancel();
+        expect(t.container.read(conversationCacheProvider)[id], isNull);
+        late(
+          report(
+            id,
+            pb.ConversationCache_State.HIT,
+            reused: 5,
+            cached: 5,
+            expires: 9,
+          ),
+        );
+        expect(t.container.read(conversationCacheProvider)[id], isNull);
+        expect(t.container.read(chatCacheDecisionProvider), isNull);
+        await t.tokens.close();
+        unawaited(done);
+      },
+    );
 
     test('the decision knows whether it is the first turn', () async {
       final client = _StubClient(const ['answer']);
@@ -937,8 +1060,9 @@ void main() {
         overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
       final seen = <bool>[];
       container.listen(chatCacheDecisionProvider, (_, d) {
         if (d != null) seen.add(d.firstTurn);
@@ -959,27 +1083,29 @@ void main() {
         overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
       await notifier.send('one');
       final id = container.read(activeConversationIdProvider)!;
-      container.read(conversationCacheProvider.notifier).record(
-          id, report(id, pb.ConversationCache_State.HIT, cached: 5));
+      container
+          .read(conversationCacheProvider.notifier)
+          .record(id, report(id, pb.ConversationCache_State.HIT, cached: 5));
 
       notifier.deleteConversation(id);
       expect(container.read(conversationCacheProvider)[id], isNull);
     });
 
-    test('the window start survives switching conversation and back',
-        () async {
+    test('the window start survives switching conversation and back', () async {
       final client = _StubClient(const ['answer']);
       final container = ProviderContainer(
         overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
       container.read(contextExchangesProvider.notifier).state = 2;
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
 
       for (var i = 0; i < 4; i++) {
         await notifier.send('q$i');
@@ -996,38 +1122,46 @@ void main() {
       expect(render(client.sentConversations.last).first, 'user:q2');
     });
 
-    test('a stored window start is used when the conversation is reopened',
-        () async {
-      final client = _StubClient(const ['answer']);
-      final container = ProviderContainer(
-        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
-      );
-      addTearDown(container.dispose);
-      container.read(contextExchangesProvider.notifier).state = 2;
-      container.read(chatHistoryProvider.notifier).upsert(
-            ChatConversation(
-              id: 'saved',
-              updatedAt: DateTime.now(),
-              windowStart: 2,
-              messages: [
-                for (var i = 0; i < 3; i++) ...[
-                  ChatMessage(role: 'user', text: 'q$i'),
-                  ChatMessage(role: 'assistant', text: 'a$i'),
+    test(
+      'a stored window start is used when the conversation is reopened',
+      () async {
+        final client = _StubClient(const ['answer']);
+        final container = ProviderContainer(
+          overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+        );
+        addTearDown(container.dispose);
+        container.read(contextExchangesProvider.notifier).state = 2;
+        container
+            .read(chatHistoryProvider.notifier)
+            .upsert(
+              ChatConversation(
+                id: 'saved',
+                updatedAt: DateTime.now(),
+                windowStart: 2,
+                messages: [
+                  for (var i = 0; i < 3; i++) ...[
+                    ChatMessage(role: 'user', text: 'q$i'),
+                    ChatMessage(role: 'assistant', text: 'a$i'),
+                  ],
                 ],
-              ],
-            ),
-          );
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
-      notifier.open('saved');
-      await notifier.send('next');
-      // From 0 it would jump to q2; the stored start holds at q1.
-      expect(render(client.sentConversations.last).first, 'user:q1');
-      expect(
-        container.read(chatHistoryProvider.notifier).byId('saved')!.windowStart,
-        2,
-      );
-    });
+              ),
+            );
+        final notifier = container.read(
+          chatTranscriptProvider(ChatPath.shardRun).notifier,
+        );
+        notifier.open('saved');
+        await notifier.send('next');
+        // From 0 it would jump to q2; the stored start holds at q1.
+        expect(render(client.sentConversations.last).first, 'user:q1');
+        expect(
+          container
+              .read(chatHistoryProvider.notifier)
+              .byId('saved')!
+              .windowStart,
+          2,
+        );
+      },
+    );
 
     test('a send carries the active conversation id, new per chat', () async {
       final client = _StubClient(const ['answer']);
@@ -1035,8 +1169,9 @@ void main() {
         overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
 
       await notifier.send('one');
       await notifier.send('two');
@@ -1057,10 +1192,14 @@ void main() {
         ChatMessage(role: 'assistant', text: 'a'),
       ];
       expect(
-          render(conversationTurns(prior, 'next', systemPrompt: 'Be brief.')),
-          ['system:Be brief.', 'user:q', 'assistant:a', 'user:next']);
-      expect(render(conversationTurns(prior, 'next', systemPrompt: '  ')),
-          ['user:q', 'assistant:a', 'user:next']);
+        render(conversationTurns(prior, 'next', systemPrompt: 'Be brief.')),
+        ['system:Be brief.', 'user:q', 'assistant:a', 'user:next'],
+      );
+      expect(render(conversationTurns(prior, 'next', systemPrompt: '  ')), [
+        'user:q',
+        'assistant:a',
+        'user:next',
+      ]);
     });
 
     test('a send uses the system prompt and context settings', () async {
@@ -1071,14 +1210,17 @@ void main() {
       addTearDown(container.dispose);
       container.read(systemPromptProvider.notifier).state = 'Be brief.';
       container.read(contextExchangesProvider.notifier).state = 0;
-      final notifier =
-          container.read(chatTranscriptProvider(ChatPath.shardRun).notifier);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
 
       await notifier.send('first');
       await notifier.send('second');
 
-      expect(render(client.sentConversations[1]),
-          ['system:Be brief.', 'user:second']);
+      expect(render(client.sentConversations[1]), [
+        'system:Be brief.',
+        'user:second',
+      ]);
     });
   });
 }
