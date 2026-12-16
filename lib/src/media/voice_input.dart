@@ -92,7 +92,12 @@ class Dictation {
       );
       mic = audio.listen((b) {
         for (final c in chunker.add(b)) {
-          d == null ? early.add(c) : d!._send(c);
+          final live = d;
+          if (live == null) {
+            early.add(c);
+          } else {
+            live._send(c);
+          }
         }
       });
       onCapturing?.call();
