@@ -82,17 +82,25 @@ class _ShardingTabState extends ConsumerState<ShardingTab> {
   /// staleness cue could never appear.
   Timer? _staleTicker;
 
+  /// Asks the shared coverage feed for its fast interval while the grid is
+  /// on screen. Changed in microtasks: Riverpod forbids touching a provider
+  /// while the tree builds or unmounts.
+  late final CoverageDetailNotifier _detail;
+
   @override
   void initState() {
     super.initState();
     _staleTicker = Timer.periodic(staleTick, (_) {
       if (mounted) setState(() {});
     });
+    _detail = ref.read(coverageDetailProvider.notifier);
+    scheduleMicrotask(_detail.acquire);
   }
 
   @override
   void dispose() {
     _staleTicker?.cancel();
+    scheduleMicrotask(_detail.release);
     super.dispose();
   }
 

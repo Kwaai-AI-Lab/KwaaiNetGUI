@@ -447,13 +447,16 @@ class KwaaiRpcClient {
   }
 
   /// Live model block-coverage feed, pushed by the daemon as coverage
-  /// changes; the daemon-side operation is cancelled when the listener
+  /// changes. It re-reads the DHT every [intervalSecs] (null: the daemon's
+  /// default); the daemon-side operation is cancelled when the listener
   /// unsubscribes. Errors on session/channel teardown — callers
   /// (the coverage provider) resubscribe when connectivity returns, so
   /// like [daemonVersion] this doesn't reset the channel itself.
-  Stream<pb.BlockCoverageUpdate> blockCoverageStream() async* {
+  Stream<pb.BlockCoverageUpdate> blockCoverageStream({
+    int? intervalSecs,
+  }) async* {
     final session = await _sessionOrInit();
-    final op = session.blockCoverageSubscribe();
+    final op = session.blockCoverageSubscribe(intervalSecs: intervalSecs);
     try {
       yield* op.updates;
     } finally {

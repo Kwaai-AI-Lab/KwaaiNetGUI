@@ -274,10 +274,12 @@ class SessionClient {
     return reply;
   }
 
-  /// Live block-coverage feed. The daemon pushes an update whenever coverage
-  /// changes, plus a heartbeat, until the operation is [cancel]led (or the
-  /// session ends). The returned operation's id is what [cancel] needs.
-  BlockCoverageOperation blockCoverageSubscribe() {
+  /// Live block-coverage feed. The daemon re-reads the DHT every
+  /// [intervalSecs] (its own default when null) and pushes an update
+  /// whenever coverage changes, plus a heartbeat, until the operation is
+  /// [cancel]led (or the session ends). The returned operation's id is what
+  /// [cancel] needs.
+  BlockCoverageOperation blockCoverageSubscribe({int? intervalSecs}) {
     ensureOpen();
     if (_closed || _outbound == null) {
       return BlockCoverageOperation(
@@ -296,8 +298,10 @@ class SessionClient {
     _outbound!.add(
       pb.ClientFrame()
         ..id = Int64(id)
-        // No interval: how often to re-read the DHT is the daemon's call.
-        ..blockCoverage = (pb.BlockCoverageRequest()..subscribe = true),
+        ..blockCoverage = pb.BlockCoverageRequest(
+          subscribe: true,
+          intervalSecs: intervalSecs,
+        ),
     );
     // No silence watchdog here: a subscription is legitimately quiet
     // while the daemon's p2p layer is still coming up, and session-end

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kwaainet_gui/src/chat/generated/kwaai.pb.dart' as pb;
+import 'package:kwaainet_gui/src/chat/kwaai_rpc_client.dart';
 import 'package:kwaainet_gui/src/daemon/block_coverage_state.dart';
 import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
 import 'package:kwaainet_gui/src/ui/widgets/kwaai_chat_composer.dart';
@@ -13,6 +16,25 @@ pb.BlockPeer _peer(int start, int end) => pb.BlockPeer()
   ..endBlock = end;
 
 pb.BlockPeer _self(int start, int end) => _peer(start, end)..isSelf = true;
+
+/// Hands out one controllable feed per subscription. Probing is off so
+/// nothing reaches a real daemon.
+class _CoverageClient extends KwaaiRpcClient {
+  _CoverageClient() {
+    setProbingEnabled(false);
+  }
+
+  final feeds = <StreamController<pb.BlockCoverageUpdate>>[];
+  final intervals = <int?>[];
+
+  @override
+  Stream<pb.BlockCoverageUpdate> blockCoverageStream({int? intervalSecs}) {
+    intervals.add(intervalSecs);
+    final feed = StreamController<pb.BlockCoverageUpdate>();
+    feeds.add(feed);
+    return feed.stream;
+  }
+}
 
 pb.BlockCoverageUpdate _update(List<pb.BlockPeer> peers, {int total = 32}) =>
     pb.BlockCoverageUpdate()
@@ -129,6 +151,111 @@ void main() {
       );
       await c.read(blockCoverageProvider.future);
       expect(c.read(inferenceReadinessProvider).level, ReadinessLevel.unknown);
+    });
+
+    test('a fresh snapshot turns unknown when it goes stale', () async {
+      final c = containerWith(
+        CoverageSnapshot(
+          _update([_peer(0, 32)]),
+          DateTime.now().subtract(
+            staleAfter - const Duration(milliseconds: 200),
+          ),
+        ),
+      );
+      await c.read(blockCoverageProvider.future);
+      final levels = <ReadinessLevel>[];
+      final sub = c.listen(
+        inferenceReadinessProvider,
+        (_, next) => levels.add(next.level),
+        fireImmediately: true,
+      );
+      addTearDown(sub.close);
+      expect(levels, [ReadinessLevel.fragile]);
+      // No new update: the provider's own timer moves it on.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(levels, [ReadinessLevel.fragile, ReadinessLevel.unknown]);
+    });
+  });
+
+  group('blockCoverageProvider', () {
+    ProviderContainer feedWith(_CoverageClient client) {
+      final c = ProviderContainer(
+        overrides: [
+          kwaaiRpcClientProvider.overrideWithValue(client),
+          kwaaiRpcConnectionProvider.overrideWith(
+            (ref) => Stream.value(RpcConnection.connected),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    // Its constructor schedules a probe, which a widget test must not
+    // leave pending — and teardowns run after that check.
+    void finish(ProviderContainer c, _CoverageClient client) {
+      c.dispose();
+      client.close();
+    }
+
+    // Riverpod schedules rebuilds on a zero timer, which pump() with no
+    // duration does not run.
+    const tick = Duration(milliseconds: 1);
+
+    testWidgets('resubscribes after the feed ends with the daemon still up', (
+      tester,
+    ) async {
+      final client = _CoverageClient();
+      final c = feedWith(client);
+      final sub = c.listen(blockCoverageProvider, (_, _) {});
+      addTearDown(sub.close);
+      await tester.pump(tick);
+      expect(client.feeds, hasLength(1));
+
+      client.feeds.last.add(_update([_peer(0, 32)]));
+      await tester.pump(tick);
+      // A chat error resets the shared channel: the op fails, and no
+      // connection change follows.
+      client.feeds.last.addError(StateError('session closed'));
+      await tester.pump(tick);
+      expect(client.feeds, hasLength(1), reason: 'waits before retrying');
+      await tester.pump(coverageRetryMin);
+      expect(client.feeds, hasLength(2));
+      expect(c.read(blockCoverageProvider).valueOrNull, isNotNull);
+
+      // A feed that simply ends is reopened too.
+      // A feed that simply ends is reopened too, the wait doubling while
+      // nothing arrives.
+      await client.feeds.last.close();
+      await tester.pump(tick);
+      await tester.pump(coverageRetryMin);
+      expect(client.feeds, hasLength(2));
+      await tester.pump(coverageRetryMin);
+      expect(client.feeds, hasLength(3));
+      client.feeds.last.add(_update([_peer(0, 32), _peer(0, 32)]));
+      await tester.pump(tick);
+      expect(c.read(inferenceReadinessProvider).level, ReadinessLevel.ready);
+      finish(c, client);
+    });
+
+    testWidgets('asks for a slow re-read unless a detail view wants it fast', (
+      tester,
+    ) async {
+      final client = _CoverageClient();
+      final c = feedWith(client);
+      final sub = c.listen(blockCoverageProvider, (_, _) {});
+      addTearDown(sub.close);
+      await tester.pump(tick);
+      expect(client.intervals, [coverageBackgroundInterval.inSeconds]);
+
+      c.read(coverageDetailProvider.notifier).acquire();
+      await tester.pump(tick);
+      expect(client.intervals.last, coverageDetailInterval.inSeconds);
+
+      c.read(coverageDetailProvider.notifier).release();
+      await tester.pump(tick);
+      expect(client.intervals.last, coverageBackgroundInterval.inSeconds);
+      finish(c, client);
     });
   });
 

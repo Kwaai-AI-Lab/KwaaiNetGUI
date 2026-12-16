@@ -25,19 +25,79 @@ class CoverageSnapshot {
   bool isStaleAt(DateTime now) => now.difference(arrived) > staleAfter;
 }
 
+/// How often the daemon re-reads the DHT for the background feed — the one
+/// the send button and peer names read. Each read dials the bootstrap peers,
+/// so this stays slow; changes still arrive within one interval.
+const coverageBackgroundInterval = Duration(seconds: 30);
+
+/// How often it re-reads while the Sharding grid is on screen.
+const coverageDetailInterval = Duration(seconds: 5);
+
+/// First and longest wait before resubscribing after the feed ends.
+const coverageRetryMin = Duration(seconds: 2);
+const coverageRetryMax = Duration(seconds: 60);
+
+/// How many views want the fast [coverageDetailInterval]. Views call
+/// [acquire] and [release] outside build — see [ShardingTab].
+class CoverageDetailNotifier extends Notifier<int> {
+  var _disposed = false;
+
+  @override
+  int build() {
+    ref.onDispose(() => _disposed = true);
+    return 0;
+  }
+
+  void acquire() {
+    if (!_disposed) state++;
+  }
+
+  void release() {
+    if (!_disposed && state > 0) state--;
+  }
+}
+
+final coverageDetailProvider = NotifierProvider<CoverageDetailNotifier, int>(
+  CoverageDetailNotifier.new,
+);
+
 /// Live block-coverage feed for the daemon's model, held for the app's
 /// lifetime so the chat's send button and the Sharding tab read it at once.
 ///
-/// Rebuilds — and so resubscribes — when the daemon connection changes; the
-/// last snapshot survives the gap as the provider's previous value.
+/// Rebuilds — and so resubscribes — when the daemon connection or the
+/// wanted interval changes; the last snapshot survives the gap as the
+/// provider's previous value. The feed can also end with the daemon still
+/// up (a chat error resets the shared channel, which closes this op too,
+/// without any connection change), so an ended or failed subscription is
+/// reopened after a backoff.
 final blockCoverageProvider = StreamProvider<CoverageSnapshot>((ref) async* {
   final client = ref.watch(kwaaiRpcClientProvider);
   final conn = ref.watch(kwaaiRpcConnectionProvider).valueOrNull;
   if (conn != RpcConnection.connected) {
     return;
   }
-  await for (final u in client.blockCoverageStream()) {
-    yield CoverageSnapshot(u, DateTime.now());
+  final interval = ref.watch(coverageDetailProvider.select((n) => n > 0))
+      ? coverageDetailInterval
+      : coverageBackgroundInterval;
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
+  var retry = coverageRetryMin;
+  while (!disposed) {
+    try {
+      await for (final u in client.blockCoverageStream(
+        intervalSecs: interval.inSeconds,
+      )) {
+        retry = coverageRetryMin;
+        yield CoverageSnapshot(u, DateTime.now());
+      }
+    } catch (_) {
+      // Ended by a channel reset; reopened below. The last snapshot
+      // stays, and goes stale on its own if the retries keep failing.
+    }
+    if (disposed) return;
+    await Future<void>.delayed(retry);
+    final doubled = retry * 2;
+    retry = doubled > coverageRetryMax ? coverageRetryMax : doubled;
   }
 });
 
