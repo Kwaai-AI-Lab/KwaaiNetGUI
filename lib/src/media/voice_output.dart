@@ -21,9 +21,20 @@ Future<void> ensureAudioEngine() {
   });
 }
 
+/// Text in, speech out: what auto-read drives.
+abstract interface class SpeechSink {
+  void add(String text);
+  void finish();
+
+  /// [finish] or [stop] was called; later text is ignored.
+  bool get ended;
+  Future<void> stop();
+  Future<void> get done;
+}
+
 /// One spoken reply: text goes in with [add], audio plays as the daemon
 /// synthesises it, sentence by sentence.
-class SpeechPlayback {
+class SpeechPlayback implements SpeechSink {
   SpeechPlayback._(this._op) {
     _sub = _op.frames.listen(_onFrame, onError: _onError, onDone: _onDone);
   }
@@ -48,21 +59,28 @@ class SpeechPlayback {
 
   /// Completes when the audio has finished, been stopped, or failed; a
   /// failure completes with the error.
+  @override
   Future<void> get done => _done.future;
 
   bool get isFinished => _done.isCompleted;
 
+  @override
+  bool get ended => _ended;
+
+  @override
   void add(String text) {
     if (!_ended && text.isNotEmpty) _op.sendText(text);
   }
 
   /// No more text: speak what is left, then end.
+  @override
   void finish() {
     if (_ended) return;
     _ended = true;
     _op.sendText('', end: true);
   }
 
+  @override
   Future<void> stop() async {
     if (_done.isCompleted) return;
     _ended = true;

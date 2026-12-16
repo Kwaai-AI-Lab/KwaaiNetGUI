@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chat/chat_message.dart';
@@ -91,7 +92,7 @@ class VoiceModelsMissing implements Exception {
 /// while listening.
 class VoiceController extends Notifier<VoiceState> {
   Dictation? _dictation;
-  SpeechPlayback? _playback;
+  SpeechSink? _playback;
 
   // Auto-read: the reply being followed and how much of it was handed over.
   ChatMessage? _autoMsg;
@@ -100,7 +101,7 @@ class VoiceController extends Notifier<VoiceState> {
   @override
   VoiceState build() {
     ref.listen(chatTranscriptProvider(ChatPath.shardRun), (_, next) {
-      _followTranscript(next);
+      followTranscript(next);
     });
     ref.onDispose(() {
       unawaited(_dictation?.cancel());
@@ -120,6 +121,11 @@ class VoiceController extends Notifier<VoiceState> {
   // alone (speech failed, or the user stopped it).
   final _spoken = Expando<int>();
   final _noAuto = Expando<bool>();
+
+  // Replies seen finished, so one streaming again was continued; and a
+  // continued reply waiting for its earlier part's speech to end.
+  final _finished = Expando<bool>();
+  ChatMessage? _resume;
 
   bool get _micBusy => _listenPending || _dictation != null;
 
@@ -250,18 +256,19 @@ class VoiceController extends Notifier<VoiceState> {
     final p = _playback;
     _playback = null;
     _autoMsg = null;
+    _resume = null;
     _speakPending = false;
     if (state.speaking != null) state = state.copyWith(speaking: () => null);
     await p?.stop();
   }
 
-  Future<SpeechPlayback?> _startPlayback(ChatMessage m) async {
+  Future<SpeechSink?> _startPlayback(ChatMessage m) async {
     if (_micBusy || _speakPending) return null;
     _speakPending = true;
     state = state.copyWith(speaking: () => m);
-    final SpeechPlayback p;
+    final SpeechSink p;
     try {
-      p = await SpeechPlayback.start(_client);
+      p = await startSpeech(_client);
     } catch (e) {
       _speakPending = false;
       _noAuto[m] = true;
@@ -285,18 +292,28 @@ class VoiceController extends Notifier<VoiceState> {
     return p;
   }
 
-  void _playbackEnded(SpeechPlayback p, ChatMessage m, Object? error) {
+  void _playbackEnded(SpeechSink p, ChatMessage m, Object? error) {
     if (error != null && !isCancelled(error)) _noAuto[m] = true;
     if (!identical(_playback, p)) return;
     _playback = null;
     _autoMsg = null;
+    final resume = _resume;
+    _resume = null;
     state = state.copyWith(
       speaking: () => null,
       notice: error == null || isCancelled(error) ? null : () => '$error',
     );
+    if (identical(resume, m) &&
+        error == null &&
+        ref.read(voiceAutoReadProvider) &&
+        !_micBusy &&
+        !_speakPending) {
+      unawaited(_followNew(m));
+    }
   }
 
-  void _followTranscript(List<ChatMessage> msgs) {
+  @visibleForTesting
+  void followTranscript(List<ChatMessage> msgs) {
     final last = msgs.isEmpty ? null : msgs.last;
     final followed = _autoMsg;
     if (followed != null && !msgs.any((m) => identical(m, followed))) {
@@ -305,6 +322,18 @@ class VoiceController extends Notifier<VoiceState> {
       return;
     }
     if (last == null || last.role != 'assistant') return;
+    if (!last.streaming) {
+      _finished[last] = true;
+    } else if (_finished[last] == true) {
+      // Continued: a new answer to read, even if the last part was stopped.
+      _finished[last] = null;
+      _noAuto[last] = null;
+      // Its earlier part may still be playing; read on once that ends.
+      if (identical(last, followed) && (_playback?.ended ?? false)) {
+        _resume = last;
+      }
+    }
+    if (identical(_resume, last)) return;
     if (!identical(last, followed)) {
       final start =
           !last.streaming ||
@@ -334,7 +363,9 @@ class VoiceController extends Notifier<VoiceState> {
   void _pushAuto() {
     final m = _autoMsg;
     final p = _playback;
-    if (m == null || p == null || !identical(state.speaking, m)) return;
+    if (m == null || p == null || p.ended || !identical(state.speaking, m)) {
+      return;
+    }
     if (m.text.length > _autoSent) {
       p.add(m.text.substring(_autoSent));
       _autoSent = m.text.length;
@@ -351,6 +382,11 @@ class VoiceUnavailable implements Exception {
   @override
   String toString() => 'The speech service is not running on the node.';
 }
+
+/// Starts speech for one reply; tests swap in a fake.
+@visibleForTesting
+Future<SpeechSink> Function(KwaaiRpcClient client, {String? voice})
+startSpeech = SpeechPlayback.start;
 
 final voiceControllerProvider = NotifierProvider<VoiceController, VoiceState>(
   VoiceController.new,
