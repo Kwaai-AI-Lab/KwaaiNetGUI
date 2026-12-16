@@ -2,13 +2,9 @@
     "version": "2.0.0",
     "tasks": [
         {
+            // No app build here: `flutter run` builds it with the debugger's SDK,
+            // and a second SDK in the same build/ breaks Xcode's module cache.
             "label": "Build KwaaiNet GUI (debug)",
-            "type": "shell",
-            "command": "flutter",
-            "args": ["build", "macos", "--debug"],
-            "options": {
-                "cwd": "${workspaceFolder}"
-            },
             "dependsOn": ["Build kwaainet daemon (debug, mlx)"],
             "problemMatcher": [],
             "presentation": {
