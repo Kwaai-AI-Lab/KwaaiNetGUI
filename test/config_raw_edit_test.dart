@@ -391,4 +391,56 @@ void main() {
     expect(chat.maxTokens, 200);
     expect(chat.forwardChainOriginate, isFalse);
   });
+
+  testWidgets('leaving the Chat tab mid-pause saves and refreshes readers', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
+    File(ConfigFile.path).writeAsStringSync('shard:\n  max_tokens: 100\n');
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    // Another reader, like the chat's max-tokens label.
+    final sub = container.listen(chatConfigProvider, (_, _) {});
+    addTearDown(sub.close);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: _theme,
+          home: Scaffold(body: ChatSettingsTab(settings: settings)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find
+          .descendant(
+            of: find.byType(ChatSettingsTab),
+            matching: find.byType(TextField),
+          )
+          .first,
+      '400',
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    // Leave before the save timer fires: dispose starts the save.
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: SizedBox()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect((await ConfigFile.loadChat()).maxTokens, 400);
+    expect(
+      (await tester.runAsync(() => container.read(chatConfigProvider.future)))!
+          .maxTokens,
+      400,
+    );
+  });
 }
