@@ -1,0 +1,93 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:kwaainet_gui/src/daemon/config_file.dart';
+import 'package:kwaainet_gui/src/daemon/features_state.dart';
+import 'package:kwaainet_gui/src/settings.dart';
+import 'package:kwaainet_gui/src/ui/pages/settings_page.dart';
+import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
+
+void main() {
+  late Settings settings;
+  late ProviderContainer container;
+
+  Future<void> pump(WidgetTester tester, {double width = 560}) async {
+    SharedPreferences.setMockInitialValues({});
+    settings = await Settings.load();
+    container = ProviderContainer(
+      overrides: [
+        voiceConfigProvider.overrideWith((_) async => const VoiceConfig()),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: buildKwaaiTheme(ThemeVariantKey.kwaai, Brightness.dark),
+          // The test font's square glyphs are far wider than the real ones.
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(0.6)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SizedBox(
+              width: width,
+              child: AudioSettingsTab(settings: settings),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('starts unset, and each switch saves and resets', (tester) async {
+    await pump(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Reading voice'), findsOneWidget);
+    expect(find.text('default'), findsNWidgets(3));
+    expect(settings.voiceTtsEnabled, isNull);
+
+    await tester.tap(find.text('Enable Text-to-Speech'));
+    await tester.pumpAndSettle();
+    expect(settings.voiceTtsEnabled, isFalse);
+    expect(container.read(voiceTtsOnProvider), isFalse);
+    expect(container.read(voiceSttOnProvider), isTrue);
+
+    await tester.tap(find.byTooltip('Use the default'));
+    await tester.pumpAndSettle();
+    expect(settings.voiceTtsEnabled, isNull);
+    expect(container.read(voiceTtsOnProvider), isTrue);
+  });
+
+  testWidgets('conversation implies sending, and is saved', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Stays off'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Always on (conversation)').last);
+    await tester.pumpAndSettle();
+    expect(settings.voiceMicRearm, MicRearm.always);
+    expect(container.read(voiceMicRearmProvider), MicRearm.always);
+
+    await tester.tap(
+      find.text('Send dictated messages when you stop speaking'),
+    );
+    await tester.pumpAndSettle();
+    expect(settings.voiceAutoSend, isNull, reason: 'fixed on while it applies');
+    expect(
+      find.textContaining('Use headphones'),
+      Platform.isMacOS ? findsNothing : findsOneWidget,
+    );
+  });
+
+  testWidgets('fits a narrow window', (tester) async {
+    await pump(tester, width: 380);
+    expect(tester.takeException(), isNull);
+  });
+}

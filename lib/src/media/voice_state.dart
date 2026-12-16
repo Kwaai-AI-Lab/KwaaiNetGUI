@@ -32,9 +32,17 @@ final mediaStatusProvider = FutureProvider.autoDispose<pb.MediaStatus?>((
   }
 });
 
-/// Whether to show the voice buttons: only for a daemon built with speech.
+/// Whether the daemon was built with speech.
 final voiceAvailableProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(mediaStatusProvider).valueOrNull?.available ?? false,
+);
+
+/// Whether Chat shows the speaker buttons, and the microphone.
+final ttsAvailableProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(voiceTtsOnProvider) && ref.watch(voiceAvailableProvider),
+);
+final sttAvailableProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(voiceSttOnProvider) && ref.watch(voiceAvailableProvider),
 );
 
 /// Model download progress for one file.
@@ -50,6 +58,7 @@ class VoiceState {
   const VoiceState({
     this.listening = false,
     this.micStarting = false,
+    this.micArmed = false,
     this.speaking,
     this.download,
     this.notice,
@@ -60,6 +69,9 @@ class VoiceState {
 
   /// Dictation was asked for and the microphone is not capturing yet.
   final bool micStarting;
+
+  /// The microphone is off and turns back on once the reply is over.
+  final bool micArmed;
 
   /// The message being read aloud, if any.
   final ChatMessage? speaking;
@@ -73,12 +85,14 @@ class VoiceState {
   VoiceState copyWith({
     bool? listening,
     bool? micStarting,
+    bool? micArmed,
     ChatMessage? Function()? speaking,
     ModelDownload? Function()? download,
     String? Function()? notice,
   }) => VoiceState(
     listening: listening ?? this.listening,
     micStarting: micStarting ?? this.micStarting,
+    micArmed: micArmed ?? this.micArmed,
     speaking: speaking != null ? speaking() : this.speaking,
     download: download != null ? download() : this.download,
     notice: notice != null ? notice() : this.notice,
@@ -95,9 +109,10 @@ class VoiceModelsMissing implements Exception {
 }
 
 /// Half-duplex: starting to listen silences speech, and speech never starts
-/// while listening.
+/// while listening. [MicRearm.always] lifts the second half, and words heard
+/// then interrupt the reply.
 class VoiceController extends Notifier<VoiceState> {
-  Dictation? _dictation;
+  MicSession? _dictation;
   SpeechSink? _playback;
 
   // Auto-read: the reply being followed and how much of it was handed over.
@@ -108,6 +123,14 @@ class VoiceController extends Notifier<VoiceState> {
   VoiceState build() {
     ref.listen(chatTranscriptProvider(ChatPath.shardRun), (_, next) {
       followTranscript(next);
+    });
+    // How an open mic behaves is fixed when it opens.
+    ref.listen(voiceMicRearmProvider, (_, _) => unawaited(cancelListening()));
+    ref.listen(voiceSttOnProvider, (_, on) {
+      if (!on) unawaited(cancelListening());
+    });
+    ref.listen(voiceTtsOnProvider, (_, on) {
+      if (!on) unawaited(stopReading());
     });
     ref.onDispose(() {
       unawaited(_dictation?.cancel());
@@ -137,6 +160,18 @@ class VoiceController extends Notifier<VoiceState> {
   String? _autoNoticed;
 
   bool get _micBusy => _listenPending || _dictation != null;
+
+  // The open mic keeps listening while replies are written and read.
+  bool _duplex = false;
+
+  bool get _micBlocksSpeech => _micBusy && !_duplex;
+
+  bool get _autoRead =>
+      ref.read(voiceAutoReadProvider) && ref.read(voiceTtsOnProvider);
+
+  // Reopens the mic as it was last opened, and the reply it waits for.
+  Future<void> Function()? _reopenMic;
+  ChatMessage? _armedReply;
 
   /// The reading voice, sent with each request: the speech worker reads its
   /// config only at start, so leaving it unset could read in a stale voice.
@@ -186,23 +221,31 @@ class VoiceController extends Notifier<VoiceState> {
     }
   }
 
-  /// Start dictating into the composer. [base] is the text already there.
+  /// Start dictating into the composer. [draft] reads the text already
+  /// there; [onSend] sends it once an utterance ends, when that is wanted.
   Future<void> startListening({
-    required String base,
+    required String Function() draft,
     required void Function(String text) onText,
-    void Function(String text)? onFinal,
+    required void Function() onSend,
   }) async {
     if (_micBusy) return;
     _listenPending = true;
-    state = state.copyWith(micStarting: true);
+    _duplex = ref.read(voiceMicRearmProvider) == MicRearm.always;
+    _reopenMic = () =>
+        startListening(draft: draft, onText: onText, onSend: onSend);
+    state = state.copyWith(micStarting: true, micArmed: false);
     try {
       await stopSpeaking();
       await _requireModels(VoiceNeed.stt);
-      final d = await Dictation.start(
+      final d = await startDictation(
         _client,
-        base: base,
+        base: draft(),
         onText: onText,
-        onFinal: onFinal,
+        onFinal: (_) {
+          if (_duplex || ref.read(voiceAutoSendProvider) == true) onSend();
+        },
+        onWords: _duplex ? _interrupt : null,
+        cancelEcho: _duplex,
         // Red only once audio flows: words spoken earlier would be lost.
         onCapturing: () {
           if (_listenPending) {
@@ -232,7 +275,11 @@ class VoiceController extends Notifier<VoiceState> {
   Future<void> stopListening() async {
     final d = _dictation;
     _listenPending = false;
-    state = state.copyWith(listening: false, micStarting: false);
+    state = state.copyWith(
+      listening: false,
+      micStarting: false,
+      micArmed: false,
+    );
     await d?.stop().catchError((Object _) {});
   }
 
@@ -241,13 +288,84 @@ class VoiceController extends Notifier<VoiceState> {
     final d = _dictation;
     _dictation = null;
     _listenPending = false;
-    if (state.listening || state.micStarting) {
-      state = state.copyWith(listening: false, micStarting: false);
+    if (state.listening || state.micStarting || state.micArmed) {
+      state = state.copyWith(
+        listening: false,
+        micStarting: false,
+        micArmed: false,
+      );
     }
     await d?.cancel();
   }
 
-  void _dictationEnded(Dictation d, Object? error) {
+  /// The composer was emptied, by sending it ([sent]) or by a new chat.
+  void composerCleared({required bool sent}) {
+    final d = _dictation;
+    if (_duplex && d != null) {
+      d.restart();
+      return;
+    }
+    // A mic the user already switched off stays off.
+    final rearm =
+        sent &&
+        (ref.read(voiceMicRearmProvider) ?? MicRearm.never) != MicRearm.never &&
+        (state.listening || state.micStarting || state.micArmed);
+    // Anything still being transcribed would land in the cleared field.
+    unawaited(cancelListening());
+    if (!rearm) return;
+    _armedReply = null;
+    state = state.copyWith(micArmed: true);
+  }
+
+  /// The user spoke over the reply: stop writing and reading it.
+  void _interrupt() {
+    final msgs = ref.read(chatTranscriptProvider(ChatPath.shardRun));
+    final writing = msgs.isNotEmpty && msgs.last.streaming;
+    if (!writing && state.speaking == null && _autoMsg == null) return;
+    unawaited(stopReading());
+    if (!writing) return;
+    // Nothing answered yet: this is the same question after a pause.
+    if (msgs.last.text.trim().isEmpty && msgs.length > 1) {
+      _dictation?.carry(msgs[msgs.length - 2].text);
+    }
+    ref.read(chatTranscriptProvider(ChatPath.shardRun).notifier).cancel();
+  }
+
+  void _trackArmedReply(List<ChatMessage> msgs) {
+    if (!state.micArmed) return;
+    final reply = _armedReply;
+    if (reply == null) {
+      final last = msgs.isEmpty ? null : msgs.last;
+      if (last != null && last.role == 'assistant' && last.streaming) {
+        _armedReply = last;
+      }
+    } else if (reply.error != null || !msgs.any((m) => identical(m, reply))) {
+      // Failed, or another conversation is open.
+      state = state.copyWith(micArmed: false);
+    }
+  }
+
+  /// Opens the mic again once the awaited reply is written and read.
+  void _maybeRearm() {
+    final reply = _armedReply;
+    if (!state.micArmed ||
+        reply == null ||
+        reply.streaming ||
+        state.speaking != null ||
+        _autoMsg != null ||
+        _speakPending ||
+        _micBusy) {
+      return;
+    }
+    state = state.copyWith(micArmed: false);
+    unawaited(
+      _reopenMic?.call().catchError((Object e) {
+        state = state.copyWith(notice: () => '$e');
+      }),
+    );
+  }
+
+  void _dictationEnded(MicSession d, Object? error) {
     if (!identical(_dictation, d)) return;
     _dictation = null;
     state = state.copyWith(
@@ -272,6 +390,7 @@ class VoiceController extends Notifier<VoiceState> {
     final m = state.speaking ?? _autoMsg;
     if (m != null) _noAuto[m] = true;
     await stopSpeaking();
+    _maybeRearm();
   }
 
   Future<void> stopSpeaking() async {
@@ -285,7 +404,7 @@ class VoiceController extends Notifier<VoiceState> {
   }
 
   Future<SpeechSink?> _startPlayback(ChatMessage m) async {
-    if (_micBusy || _speakPending) return null;
+    if (_micBlocksSpeech || _speakPending) return null;
     _speakPending = true;
     state = state.copyWith(speaking: () => m);
     final SpeechSink p;
@@ -300,7 +419,7 @@ class VoiceController extends Notifier<VoiceState> {
       return null;
     }
     // Stopped, or the mic opened, while starting.
-    if (!_speakPending || _micBusy || !identical(state.speaking, m)) {
+    if (!_speakPending || _micBlocksSpeech || !identical(state.speaking, m)) {
       _speakPending = false;
       await p.stop();
       return null;
@@ -327,15 +446,23 @@ class VoiceController extends Notifier<VoiceState> {
     );
     if (identical(resume, m) &&
         error == null &&
-        ref.read(voiceAutoReadProvider) &&
-        !_micBusy &&
+        _autoRead &&
+        !_micBlocksSpeech &&
         !_speakPending) {
       unawaited(_followNew(m));
+      return;
     }
+    _maybeRearm();
   }
 
   @visibleForTesting
   void followTranscript(List<ChatMessage> msgs) {
+    _trackArmedReply(msgs);
+    _readTranscript(msgs);
+    _maybeRearm();
+  }
+
+  void _readTranscript(List<ChatMessage> msgs) {
     final last = msgs.isEmpty ? null : msgs.last;
     final followed = _autoMsg;
     if (followed != null && !msgs.any((m) => identical(m, followed))) {
@@ -359,10 +486,10 @@ class VoiceController extends Notifier<VoiceState> {
     if (!identical(last, followed)) {
       final start =
           !last.streaming ||
-          !ref.read(voiceAutoReadProvider) ||
+          !_autoRead ||
           _noAuto[last] == true ||
           _speakPending ||
-          _micBusy;
+          _micBlocksSpeech;
       if (!start) unawaited(_followNew(last));
       return;
     }
@@ -391,11 +518,15 @@ class VoiceController extends Notifier<VoiceState> {
               : '$e',
         );
       }
+      _maybeRearm();
       return;
     }
+    // Stopped or interrupted while checking.
+    if (!identical(_autoMsg, m)) return;
     final p = await _startPlayback(m);
     if (p == null || !identical(_autoMsg, m)) {
       if (identical(_autoMsg, m)) _autoMsg = null;
+      _maybeRearm();
       return;
     }
     _pushAuto();
@@ -431,6 +562,19 @@ class VoiceUnavailable implements Exception {
 @visibleForTesting
 Future<SpeechSink> Function(KwaaiRpcClient client, {String? voice})
 startSpeech = SpeechPlayback.start;
+
+/// Opens the microphone; tests swap in a fake.
+@visibleForTesting
+Future<MicSession> Function(
+  KwaaiRpcClient client, {
+  required String base,
+  required void Function(String text) onText,
+  void Function(String text)? onFinal,
+  void Function()? onCapturing,
+  void Function()? onWords,
+  bool cancelEcho,
+})
+startDictation = Dictation.start;
 
 final voiceControllerProvider = NotifierProvider<VoiceController, VoiceState>(
   VoiceController.new,

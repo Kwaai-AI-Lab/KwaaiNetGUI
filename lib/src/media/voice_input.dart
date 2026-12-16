@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:record/record.dart';
@@ -9,6 +10,10 @@ import '../chat/session_client.dart';
 
 /// The daemon's speech-to-text rate; the recorder captures at it directly.
 const kSttSampleRate = 16000;
+
+/// Whether the recorder can remove this app's own speech from the mic, so
+/// that only the user interrupts a reply. Windows and Linux ignore the request.
+final micCancelsEcho = Platform.isMacOS;
 
 /// 100 ms of 16 kHz mono s16le.
 const kSttChunkBytes = kSttSampleRate * 2 ~/ 10;
@@ -42,9 +47,29 @@ class PcmChunker {
 /// utterance, then the one still being spoken.
 class DictationText {
   DictationText(this.base);
-  final String base;
+  String base;
   final _finals = <String>[];
   String _partial = '';
+  bool _dropping = false;
+
+  /// The rest of an utterance that [restart] cut short is arriving; it was
+  /// already used, so it must not reappear.
+  bool get dropping => _dropping;
+
+  /// The text was sent: start again from nothing.
+  void restart() {
+    _dropping = _dropping || _partial.isNotEmpty;
+    base = '';
+    _finals.clear();
+    _partial = '';
+  }
+
+  /// The utterance being dropped, if any, is over.
+  void utteranceEnded() => _dropping = false;
+
+  /// Put [earlier] ahead of everything dictated so far.
+  void carry(String earlier) =>
+      base = [earlier.trim(), base.trim()].where((s) => s.isNotEmpty).join(' ');
 
   void partial(String t) => _partial = t.trim();
 
@@ -62,19 +87,47 @@ class DictationText {
   ].where((s) => s.isNotEmpty).join(' ');
 }
 
+/// An open microphone and the text it has produced.
+abstract interface class MicSession {
+  /// Completes once the last transcript has been delivered.
+  Future<void> get done;
+
+  /// The text was sent; keep listening and start again from nothing.
+  void restart();
+
+  /// Put [earlier] ahead of what is being dictated.
+  void carry(String earlier);
+
+  /// Stop listening; the transcript of the last utterance still arrives.
+  Future<void> stop();
+
+  /// Stop and drop whatever has not been transcribed yet.
+  Future<void> cancel();
+}
+
 /// The microphone streaming into one daemon speech-to-text op.
-class Dictation {
-  Dictation._(this._op, this._rec, this._text, this._onText, this._onFinal);
+class Dictation implements MicSession {
+  Dictation._(
+    this._op,
+    this._rec,
+    this._text,
+    this._onText,
+    this._onFinal,
+    this._onWords,
+  );
 
   /// Throws [MicPermissionDenied] when the OS refuses the microphone.
   /// The microphone starts before the op opens and its audio is held until
-  /// then, so nothing said after [onCapturing] is lost.
+  /// then, so nothing said after [onCapturing] is lost. [onWords] runs ahead
+  /// of [onText] whenever words, not just noise, were heard.
   static Future<Dictation> start(
     KwaaiRpcClient client, {
     required String base,
     required void Function(String text) onText,
     void Function(String text)? onFinal,
     void Function()? onCapturing,
+    void Function()? onWords,
+    bool cancelEcho = false,
   }) async {
     final rec = AudioRecorder();
     final chunker = PcmChunker();
@@ -84,10 +137,11 @@ class Dictation {
     try {
       if (!await rec.hasPermission()) throw const MicPermissionDenied();
       final audio = await rec.startStream(
-        const RecordConfig(
+        RecordConfig(
           encoder: AudioEncoder.pcm16bits,
           sampleRate: kSttSampleRate,
           numChannels: 1,
+          echoCancel: cancelEcho,
         ),
       );
       mic = audio.listen((b) {
@@ -106,7 +160,7 @@ class Dictation {
       );
       try {
         final started =
-            Dictation._(op, rec, DictationText(base), onText, onFinal)
+            Dictation._(op, rec, DictationText(base), onText, onFinal, onWords)
               .._mic = mic
               .._chunker = chunker;
         started._listen();
@@ -134,6 +188,7 @@ class Dictation {
   final DictationText _text;
   final void Function(String) _onText;
   final void Function(String)? _onFinal;
+  final void Function()? _onWords;
   late PcmChunker _chunker;
   final _done = Completer<void>();
   StreamSubscription<Uint8List>? _mic;
@@ -141,7 +196,7 @@ class Dictation {
   bool _stopping = false;
   bool _micClosed = false;
 
-  /// Completes once the daemon has delivered the last transcript.
+  @override
   Future<void> get done => _done.future;
 
   bool get isFinished => _done.isCompleted;
@@ -173,6 +228,18 @@ class Dictation {
   void _onFrame(pb.ServerFrame f) {
     if (f.whichBody() != pb.ServerFrame_Body.mediaEvent) return;
     final e = f.mediaEvent;
+    if (_text.dropping) {
+      // A FINAL with no words is never sent, so the next start ends it too.
+      if (e.kind == pb.MediaEventKind.FINAL ||
+          e.kind == pb.MediaEventKind.SPEECH_START) {
+        _text.utteranceEnded();
+      }
+      return;
+    }
+    final words =
+        e.kind == pb.MediaEventKind.PARTIAL ||
+        e.kind == pb.MediaEventKind.FINAL;
+    if (words && e.text.trim().isNotEmpty) _onWords?.call();
     switch (e.kind) {
       case pb.MediaEventKind.PARTIAL:
         _text.partial(e.text);
@@ -186,7 +253,13 @@ class Dictation {
     }
   }
 
-  /// Stop listening; the transcript of the last utterance still arrives.
+  @override
+  void restart() => _text.restart();
+
+  @override
+  void carry(String earlier) => _text.carry(earlier);
+
+  @override
   Future<void> stop() async {
     if (_stopping) return done;
     _stopping = true;
@@ -195,7 +268,7 @@ class Dictation {
     return done;
   }
 
-  /// Stop and drop whatever has not been transcribed yet.
+  @override
   Future<void> cancel() async {
     _stopping = true;
     await _closeMic();

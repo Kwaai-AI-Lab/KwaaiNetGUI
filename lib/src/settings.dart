@@ -36,6 +36,18 @@ bool isExternalDaemonForced(String? raw) {
   return v != '0' && v != 'false' && v != 'no' && v != 'off';
 }
 
+/// What the microphone does once a dictated message has been sent.
+enum MicRearm {
+  /// Off until the mic button is pressed again.
+  never,
+
+  /// On again once the reply, and reading it aloud, has ended.
+  afterReply,
+
+  /// Never off: speaking interrupts the reply.
+  always,
+}
+
 class Settings {
   Settings._(this._prefs);
 
@@ -56,6 +68,9 @@ class Settings {
   static const _ragMinScoreKey = 'rag.minScore';
   static const _voiceAutoReadKey = 'voice.autoRead';
   static const _voiceAutoSendKey = 'voice.autoSend';
+  static const _voiceTtsEnabledKey = 'voice.ttsEnabled';
+  static const _voiceSttEnabledKey = 'voice.sttEnabled';
+  static const _voiceMicRearmKey = 'voice.micRearm';
 
   final SharedPreferences _prefs;
 
@@ -150,15 +165,40 @@ class Settings {
   /// Speak each new reply aloud as it streams in.
   bool get voiceAutoRead => _prefs.getBool(_voiceAutoReadKey) ?? false;
 
-  /// Send a dictated message as soon as the speaker pauses.
-  bool get voiceAutoSend => _prefs.getBool(_voiceAutoSendKey) ?? false;
+  /// Send a dictated message as soon as the speaker pauses. Null = unset (off).
+  bool? get voiceAutoSend => _prefs.getBool(_voiceAutoSendKey);
+
+  /// Offer reading aloud, and dictation, in Chat. Null = unset (on).
+  bool? get voiceTtsEnabled => _prefs.getBool(_voiceTtsEnabledKey);
+  bool? get voiceSttEnabled => _prefs.getBool(_voiceSttEnabledKey);
+
+  /// Null = unset ([MicRearm.never]).
+  MicRearm? get voiceMicRearm =>
+      MicRearm.values.asNameMap()[_prefs.getString(_voiceMicRearmKey)];
 
   Future<void> setVoiceAutoRead(bool v) async {
     await _prefs.setBool(_voiceAutoReadKey, v);
   }
 
-  Future<void> setVoiceAutoSend(bool v) async {
-    await _prefs.setBool(_voiceAutoSendKey, v);
+  Future<void> setVoiceAutoSend(bool? v) => _setBool(_voiceAutoSendKey, v);
+  Future<void> setVoiceTtsEnabled(bool? v) => _setBool(_voiceTtsEnabledKey, v);
+  Future<void> setVoiceSttEnabled(bool? v) => _setBool(_voiceSttEnabledKey, v);
+
+  Future<void> setVoiceMicRearm(MicRearm? v) async {
+    if (v == null) {
+      await _prefs.remove(_voiceMicRearmKey);
+    } else {
+      await _prefs.setString(_voiceMicRearmKey, v.name);
+    }
+  }
+
+  /// Null clears the key, so the default applies again.
+  Future<void> _setBool(String key, bool? v) async {
+    if (v == null) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setBool(key, v);
+    }
   }
 
   Future<void> setMode(DaemonMode m) async {
@@ -284,10 +324,20 @@ final inferencePanelVisibleProvider = Provider<bool>(
 /// the Settings UI's Experimental tab, watched by the main page's tab bar.
 final ragEnabledProvider = StateProvider<bool>((_) => false);
 
-/// Mirrors of [Settings.voiceAutoRead] / [Settings.voiceAutoSend], seeded by
-/// main.dart.
+/// Mirrors of the `voice*` settings, seeded by main.dart. Null = unset.
 final voiceAutoReadProvider = StateProvider<bool>((_) => false);
-final voiceAutoSendProvider = StateProvider<bool>((_) => false);
+final voiceAutoSendProvider = StateProvider<bool?>((_) => null);
+final voiceTtsEnabledProvider = StateProvider<bool?>((_) => null);
+final voiceSttEnabledProvider = StateProvider<bool?>((_) => null);
+final voiceMicRearmProvider = StateProvider<MicRearm?>((_) => null);
+
+/// The same two with their default applied.
+final voiceTtsOnProvider = Provider<bool>(
+  (ref) => ref.watch(voiceTtsEnabledProvider) ?? true,
+);
+final voiceSttOnProvider = Provider<bool>(
+  (ref) => ref.watch(voiceSttEnabledProvider) ?? true,
+);
 
 /// Riverpod-visible mirror of [Settings.skippedVersion]. The update
 /// banner / tray watch this so a "Skip" takes effect immediately without

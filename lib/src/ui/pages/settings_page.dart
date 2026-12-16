@@ -11,6 +11,7 @@ import '../../daemon/config_file.dart';
 import '../../daemon/daemon_controller.dart';
 import '../../daemon/daemon_state.dart';
 import '../../daemon/features_state.dart';
+import '../../media/voice_input.dart';
 import '../../media/voice_state.dart';
 import '../../media/voices.dart';
 import '../../daemon/paths.dart';
@@ -275,6 +276,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     else
                       const SizedBox.shrink(),
                     ChatSettingsTab(settings: widget.settings),
+                    AudioSettingsTab(settings: widget.settings),
                     const _ContributeTab(),
                     const _NetworkTab(),
                     const _AppearanceTab(),
@@ -395,6 +397,7 @@ const _settingsNavEntries = <_SettingsNavEntry>[
   // Peers tab shows — different layer, different store.
   _SettingsNavEntry(Icons.key_outlined, Icons.key, 'DHT'),
   _SettingsNavEntry(Icons.chat_bubble_outline, Icons.chat_bubble, 'Chat'),
+  _SettingsNavEntry(Icons.volume_up_outlined, Icons.volume_up, 'Audio'),
   _SettingsNavEntry(
     Icons.volunteer_activism_outlined,
     Icons.volunteer_activism,
@@ -2642,7 +2645,7 @@ class _BareApplyBar extends StatelessWidget {
 }
 
 /// Experimental tab — feature gates for functionality that ships in the
-/// app but is still settling: RAG and voice.
+/// app but is still settling: RAG.
 class _ExperimentalTab extends ConsumerWidget {
   const _ExperimentalTab({required this.settings});
 
@@ -2676,38 +2679,6 @@ class _ExperimentalTab extends ConsumerWidget {
                   'bases, ingest documents, and ground chat answers in '
                   'retrieved passages. Experimental — the storage format '
                   'and daemon API may still change between releases.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          _FeatureCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const KwaaiHeading('Voice'),
-                const SizedBox(height: 4),
-                _SwitchRow(
-                  label: 'Send dictated messages when you stop speaking',
-                  value: ref.watch(voiceAutoSendProvider),
-                  onChanged: (v) async {
-                    await settings.setVoiceAutoSend(v);
-                    ref.read(voiceAutoSendProvider.notifier).state = v;
-                  },
-                ),
-                const _TtsVoiceRow(),
-                const _Help(
-                  'Each voice reads in its own language. A new voice '
-                  'downloads the first time it reads.',
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'The microphone and speaker buttons in Chat appear when '
-                  'the service was built with voice support. Speech is '
-                  'transcribed and synthesised by the service, not a cloud.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -3517,9 +3488,139 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
   }
 }
 
+/// Audio tab: reading replies aloud, and dictating messages.
+class AudioSettingsTab extends ConsumerWidget {
+  const AudioSettingsTab({super.key, required this.settings});
+
+  final Settings settings;
+
+  static const _rearmLabels = {
+    MicRearm.never: 'Stays off',
+    MicRearm.afterReply: 'Turns back on after the reply',
+    MicRearm.always: 'Always on (conversation)',
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    /// Saves a preference and updates the provider mirroring it.
+    Future<void> Function(T?) saver<T>(
+      Future<void> Function(T?) save,
+      StateProvider<T?> mirror,
+    ) => (v) async {
+      await save(v);
+      ref.read(mirror.notifier).state = v;
+    };
+
+    final setTts = saver(settings.setVoiceTtsEnabled, voiceTtsEnabledProvider);
+    final setStt = saver(settings.setVoiceSttEnabled, voiceSttEnabledProvider);
+    final setAutoSend = saver(settings.setVoiceAutoSend, voiceAutoSendProvider);
+    final setRearm = saver(settings.setVoiceMicRearm, voiceMicRearmProvider);
+
+    final ttsOn = ref.watch(voiceTtsOnProvider);
+    final sttOn = ref.watch(voiceSttOnProvider);
+    final autoSend = ref.watch(voiceAutoSendProvider);
+    final rearm = ref.watch(voiceMicRearmProvider);
+    final conversation = rearm == MicRearm.always;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _FeatureCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const KwaaiHeading('Text-to-Speech'),
+                const SizedBox(height: 4),
+                _SwitchRow(
+                  label: 'Enable Text-to-Speech',
+                  value: ttsOn,
+                  isSet: ref.watch(voiceTtsEnabledProvider) != null,
+                  onChanged: setTts,
+                  onReset: () => setTts(null),
+                ),
+                const _Help('Shows the speaker buttons in Chat.'),
+                _TtsVoiceRow(enabled: ttsOn),
+                const _Help(
+                  'Each voice reads in its own language. A new voice '
+                  'downloads the first time it reads.',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _FeatureCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const KwaaiHeading('Speech-to-Text'),
+                const SizedBox(height: 4),
+                _SwitchRow(
+                  label: 'Enable Speech-to-Text',
+                  value: sttOn,
+                  isSet: ref.watch(voiceSttEnabledProvider) != null,
+                  onChanged: setStt,
+                  onReset: () => setStt(null),
+                ),
+                const _Help('Shows the microphone button in Chat.'),
+                _SwitchRow(
+                  label: 'Send dictated messages when you stop speaking',
+                  // A conversation has no other way to send.
+                  value: conversation || (autoSend ?? false),
+                  isSet: conversation || autoSend != null,
+                  enabled: sttOn && !conversation,
+                  onChanged: setAutoSend,
+                  onReset: autoSend == null ? null : () => setAutoSend(null),
+                ),
+                _SettingRow(
+                  label: 'Microphone after sending',
+                  enabled: sttOn,
+                  onReset: rearm == null ? null : () => setRearm(null),
+                  child: KwaaiDropdown<MicRearm>(
+                    value: rearm,
+                    hintText: _rearmLabels[MicRearm.never],
+                    enabled: sttOn,
+                    items: [
+                      for (final m in MicRearm.values)
+                        KwaaiDropdownItem(value: m, label: _rearmLabels[m]!),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setRearm(v);
+                    },
+                  ),
+                ),
+                _Help(switch (rearm ?? MicRearm.never) {
+                  MicRearm.never => 'Press the microphone for each message.',
+                  MicRearm.afterReply =>
+                    'Listens again once the reply has finished, including '
+                        'reading it aloud.',
+                  MicRearm.always =>
+                    'Press the microphone once and talk. Each message is sent '
+                        'when you pause, and speaking interrupts the reply.'
+                        '${micCancelsEcho ? '' : ' Use headphones: through '
+                                  'speakers, the reply would interrupt itself.'}',
+                }),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          const _Help(
+            'The buttons appear when the service was built with voice '
+            'support. Speech is transcribed and synthesised by the service, '
+            'not a cloud.',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// `media.tts.voice`, saved as soon as it changes.
 class _TtsVoiceRow extends ConsumerWidget {
-  const _TtsVoiceRow();
+  const _TtsVoiceRow({required this.enabled});
+
+  final bool enabled;
 
   Future<void> _save(BuildContext context, WidgetRef ref, String? voice) async {
     try {
@@ -3545,10 +3646,12 @@ class _TtsVoiceRow extends ConsumerWidget {
     final known = ttsVoices.any((v) => v.id == current);
     return _SettingRow(
       label: 'Reading voice',
+      enabled: enabled,
       onReset: current == null ? null : () => _save(context, ref, null),
       child: KwaaiDropdown<String>(
         value: current,
         hintText: defaultTtsVoice.label,
+        enabled: enabled,
         items: [
           for (final v in ttsVoices)
             KwaaiDropdownItem(value: v.id, label: v.label),

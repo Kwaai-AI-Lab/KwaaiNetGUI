@@ -56,7 +56,7 @@ class MicButton extends ConsumerWidget {
 
   final TextEditingController controller;
 
-  /// Sends the composer; used when auto-send is on.
+  /// Sends the composer once an utterance ends, when the settings ask for it.
   final VoidCallback onAutoSend;
 
   void _setText(String t) {
@@ -74,6 +74,7 @@ class MicButton extends ConsumerWidget {
     final starting = ref.watch(
       voiceControllerProvider.select((s) => s.micStarting),
     );
+    final armed = ref.watch(voiceControllerProvider.select((s) => s.micArmed));
     final voice = ref.read(voiceControllerProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
     if (starting) {
@@ -84,6 +85,14 @@ class MicButton extends ConsumerWidget {
           dimension: 16,
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
+        onPressed: voice.cancelListening,
+      );
+    }
+    if (armed) {
+      return IconButton(
+        tooltip: 'Listening again after the reply — click to leave it off',
+        style: _compact(context.kwaai.accentPrimary),
+        icon: const Icon(Icons.mic_none, size: 20),
         onPressed: voice.cancelListening,
       );
     }
@@ -100,11 +109,9 @@ class MicButton extends ConsumerWidget {
               context,
               ref,
               () => voice.startListening(
-                base: controller.text,
+                draft: () => controller.text,
                 onText: _setText,
-                onFinal: ref.read(voiceAutoSendProvider)
-                    ? (_) => onAutoSend()
-                    : null,
+                onSend: onAutoSend,
               ),
             ),
     );
