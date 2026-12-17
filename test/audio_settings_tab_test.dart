@@ -106,9 +106,16 @@ void main() {
       isNot(on.activeTrackColor),
       reason: 'a disabled switch does not look live',
     );
+    // _Help keeps the other options' help in the tree, hidden, to hold its
+    // height; count only the text that shows.
+    final headphones = find.textContaining('Use headphones');
+    final hidden = find.descendant(
+      of: find.byWidgetPredicate((w) => w is Visibility && !w.visible),
+      matching: headphones,
+    );
     expect(
-      find.textContaining('Use headphones'),
-      Platform.isMacOS ? findsNothing : findsOneWidget,
+      headphones.evaluate().length - hidden.evaluate().length,
+      Platform.isMacOS ? 0 : 1,
     );
   });
 
