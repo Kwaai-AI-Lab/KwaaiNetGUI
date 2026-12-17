@@ -3643,15 +3643,6 @@ class AudioSettingsTab extends ConsumerWidget {
                   onReset: () => setStt(null),
                 ),
                 const _Help('Shows the microphone button in Chat.'),
-                _SwitchRow(
-                  label: 'Send dictated messages when you stop speaking',
-                  // A conversation has no other way to send.
-                  value: conversation || (autoSend ?? false),
-                  isSet: conversation || autoSend != null,
-                  enabled: sttOn && !conversation,
-                  onChanged: setAutoSend,
-                  onReset: autoSend == null ? null : () => setAutoSend(null),
-                ),
                 _SettingRow(
                   label: 'Microphone after sending',
                   enabled: sttOn,
@@ -3672,6 +3663,15 @@ class AudioSettingsTab extends ConsumerWidget {
                 _Help(
                   _rearmHelp[rearm ?? MicRearm.never]!,
                   others: _rearmHelp.values,
+                ),
+                _SwitchRow(
+                  label: 'Send dictated messages when you stop speaking',
+                  // A conversation has no other way to send.
+                  value: conversation || (autoSend ?? false),
+                  isSet: conversation || autoSend != null,
+                  enabled: sttOn && !conversation,
+                  onChanged: setAutoSend,
+                  onReset: autoSend == null ? null : () => setAutoSend(null),
                 ),
               ],
             ),
