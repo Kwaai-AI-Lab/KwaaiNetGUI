@@ -3758,8 +3758,17 @@ class _IdleUnloadSettingState extends ConsumerState<_IdleUnloadSetting> {
   late int? _secs = ref.read(voiceConfigProvider).valueOrNull?.idleUnloadSecs;
   Timer? _saveTimer;
 
+  // Kept, as a disposed widget cannot look it up.
+  late ProviderContainer _container;
+
   /// Bumped when the file changes elsewhere: the field copies its value once.
   int _generation = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+  }
 
   @override
   void dispose() {
@@ -3772,8 +3781,7 @@ class _IdleUnloadSettingState extends ConsumerState<_IdleUnloadSetting> {
   }
 
   Future<void> _save() async {
-    // Read before the await: this may run from dispose.
-    final container = ProviderScope.containerOf(context, listen: false);
+    final container = _container; // this may run from dispose
     try {
       await ConfigFile.saveIdleUnloadSecs(_secs);
     } catch (e) {

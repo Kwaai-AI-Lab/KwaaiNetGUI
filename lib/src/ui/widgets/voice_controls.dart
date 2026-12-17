@@ -143,10 +143,7 @@ class AutoReadToggle extends ConsumerWidget {
         final next = !on;
         await ref.read(settingsProvider).setVoiceAutoRead(next);
         ref.read(voiceAutoReadProvider.notifier).state = next;
-        if (!next) {
-          await ref.read(voiceControllerProvider.notifier).stopSpeaking();
-          return;
-        }
+        if (!next) return; // the controller falls silent
         final status = await ref.read(mediaStatusProvider.future);
         if (status != null && !status.ttsModelsPresent && context.mounted) {
           await offerModelDownload(context, ref, VoiceNeed.tts);

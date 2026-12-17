@@ -130,6 +130,10 @@ class VoiceController extends Notifier<VoiceState> {
     });
     // How an open mic behaves is fixed when it opens.
     ref.listen(voiceMicRearmProvider, (_, _) => unawaited(cancelListening()));
+    ref.listen(voiceMicTimeoutProvider, (_, _) => _watchSilence());
+    ref.listen(voiceAutoReadProvider, (_, on) {
+      if (!on) unawaited(stopSpeaking().then((_) => _maybeRearm()));
+    });
     ref.listen(voiceSttOnProvider, (_, on) {
       if (!on) unawaited(cancelListening());
     });
@@ -150,6 +154,9 @@ class VoiceController extends Notifier<VoiceState> {
   // Set before the first await of a start, so a second press, or the other
   // direction, sees the slot taken while permission prompts and op opens run.
   bool _listenPending = false;
+
+  // Bumped when the mic is cancelled: transcripts still in flight are dropped.
+  int _micRun = 0;
   bool _speakPending = false;
 
   // Per reply: how much was handed to TTS, and replies auto-read leaves
@@ -177,6 +184,8 @@ class VoiceController extends Notifier<VoiceState> {
 
   // Ends a conversation once nobody is talking.
   Timer? _silence;
+  late DateTime _silenceEnds;
+  bool _hearing = false;
 
   // Shows text in the composer the mic was opened for.
   void Function(String text)? _showText;
@@ -242,36 +251,47 @@ class VoiceController extends Notifier<VoiceState> {
   }) async {
     if (_micBusy) return;
     _listenPending = true;
+    final run = ++_micRun;
+    bool live() => run == _micRun;
     _duplex = ref.read(voiceMicRearmProvider) == MicRearm.always;
     _showText = onText;
     _reopenMic = () =>
         startListening(draft: draft, onText: onText, onSend: onSend);
     state = state.copyWith(micStarting: true, micArmed: false);
     try {
-      await stopSpeaking();
+      // An open conversation would otherwise read the reply on.
+      await (_duplex ? stopReading() : stopSpeaking());
       await _requireModels(VoiceNeed.stt);
       final d = await startDictation(
         _client,
-        base: draft(),
-        onText: onText,
+        draft: draft,
+        onText: (t) {
+          if (live()) onText(t);
+        },
         onFinal: (utterance) {
+          if (!live()) return;
           if (_duplex && _obey(utterance)) return;
           if (_duplex || ref.read(voiceAutoSendProvider) == true) onSend();
         },
         onWords: () {
+          if (!live()) return;
           if (_duplex) _interrupt();
           _watchSilence();
+        },
+        onSpeech: (speaking) {
+          if (live()) _heard(speaking);
         },
         cancelEcho: _duplex,
         // Red only once audio flows: words spoken earlier would be lost.
         onCapturing: () {
-          if (_listenPending) {
+          if (live() && _listenPending) {
             state = state.copyWith(micStarting: false, listening: true);
+            _hearing = false;
             _watchSilence();
           }
         },
       );
-      if (!_listenPending) {
+      if (!live() || !_listenPending) {
         // Cancelled while starting.
         await d.cancel();
         return;
@@ -282,10 +302,12 @@ class VoiceController extends Notifier<VoiceState> {
         onError: (Object e) => _dictationEnded(d, e),
       );
     } catch (_) {
-      state = state.copyWith(listening: false, micStarting: false);
+      if (live()) {
+        state = state.copyWith(listening: false, micStarting: false);
+      }
       rethrow;
     } finally {
-      _listenPending = false;
+      if (live()) _listenPending = false;
     }
   }
 
@@ -306,6 +328,9 @@ class VoiceController extends Notifier<VoiceState> {
     final d = _dictation;
     _dictation = null;
     _listenPending = false;
+    _micRun++;
+    _silence?.cancel();
+    _silence = null;
     if (state.listening || state.micStarting || state.micArmed) {
       state = state.copyWith(
         listening: false,
@@ -387,19 +412,36 @@ class VoiceController extends Notifier<VoiceState> {
     await closed;
   }
 
+  // Long enough for the last words to be transcribed.
+  static const _transcribing = Duration(seconds: 3);
+
   /// Restarts the silence timeout. Replies do not count as silence.
   void _watchSilence() {
     _silence?.cancel();
+    _silence = null;
     if (!inConversation) return;
     final secs = ref.read(voiceMicTimeoutProvider) ?? defaultMicTimeoutSecs;
     if (secs == 0) return;
-    _silence = Timer(Duration(seconds: secs), () {
-      if (_replying) {
-        _watchSilence();
-      } else {
-        unawaited(cancelListening());
-      }
-    });
+    _silenceEnds = DateTime.now().add(Duration(seconds: secs));
+    _silence = Timer(Duration(seconds: secs), _onSilence);
+  }
+
+  void _onSilence() {
+    if (!inConversation || _hearing) return; // [_heard] takes over
+    if (_replying) {
+      _watchSilence();
+    } else {
+      unawaited(cancelListening());
+    }
+  }
+
+  /// Speech, words or not, began or ended. Noise only defers the timeout.
+  void _heard(bool speaking) {
+    _hearing = speaking;
+    if (speaking || _silence == null) return;
+    final left = _silenceEnds.difference(DateTime.now());
+    _silence!.cancel();
+    _silence = Timer(left > _transcribing ? left : _transcribing, _onSilence);
   }
 
   void _trackArmedReply(List<ChatMessage> msgs) {
@@ -449,10 +491,14 @@ class VoiceController extends Notifier<VoiceState> {
   Future<void> speak(ChatMessage m) async {
     _noAuto[m] = null;
     await stopSpeaking();
-    await _requireModels(VoiceNeed.tts);
-    final p = await _startPlayback(m);
-    p?.add(m.text);
-    p?.finish();
+    try {
+      await _requireModels(VoiceNeed.tts);
+      final p = await _startPlayback(m);
+      p?.add(m.text);
+      p?.finish();
+    } finally {
+      _maybeRearm(); // if nothing is being read after all
+    }
   }
 
   /// The chat's Stop: ends speech, and auto-read leaves this reply alone
@@ -573,7 +619,7 @@ class VoiceController extends Notifier<VoiceState> {
       final awaited = identical(_awaitingText, last);
       _awaitingText = null;
       final skip =
-          (!last.streaming && !awaited) ||
+          (!last.streaming && (!awaited || last.text.isEmpty)) ||
           !_autoRead ||
           _noAuto[last] == true ||
           _speakPending ||
@@ -659,11 +705,12 @@ startSpeech = SpeechPlayback.start;
 @visibleForTesting
 Future<MicSession> Function(
   KwaaiRpcClient client, {
-  required String base,
+  required String Function() draft,
   required void Function(String text) onText,
   void Function(String utterance)? onFinal,
   void Function()? onCapturing,
   void Function()? onWords,
+  void Function(bool speaking)? onSpeech,
   bool cancelEcho,
 })
 startDictation = Dictation.start;

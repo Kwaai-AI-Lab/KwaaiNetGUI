@@ -70,13 +70,20 @@ class _Sink implements SpeechSink {
 
 /// The microphone, with the daemon's transcripts spoken by the test.
 class _Mic implements MicSession {
-  _Mic(String base, this.onText, this.onFinal, this.onWords, this.cancelEcho)
-    : text = DictationText(base);
+  _Mic(
+    String Function() draft,
+    this.onText,
+    this.onFinal,
+    this.onWords,
+    this.onSpeech,
+    this.cancelEcho,
+  ) : text = DictationText(draft);
 
   final DictationText text;
   final void Function(String) onText;
   final void Function(String)? onFinal;
   final void Function()? onWords;
+  final void Function(bool)? onSpeech;
   final bool cancelEcho;
   final _done = Completer<void>();
   bool get open => !_done.isCompleted;
@@ -180,14 +187,15 @@ void main() {
     startDictation =
         (
           _, {
-          required base,
+          required draft,
           required onText,
           onFinal,
           onCapturing,
           onWords,
+          onSpeech,
           cancelEcho = false,
         }) async {
-          mics.add(_Mic(base, onText, onFinal, onWords, cancelEcho));
+          mics.add(_Mic(draft, onText, onFinal, onWords, onSpeech, cancelEcho));
           onCapturing?.call();
           return mics.last;
         };
@@ -257,6 +265,44 @@ void main() {
       await voice.cancelListening();
       await finishReply();
       expect(mics, hasLength(1));
+    });
+
+    test('a transcript still in flight when sending is dropped', () async {
+      start(rearm: MicRearm.afterReply);
+      await listen();
+      mics.single.hear('hello wor');
+      send();
+      mics.single.hear('hello world'); // the op is still closing
+      expect(composer, '');
+      await finishReply();
+      mics.last.pause('Next.');
+      expect(sent, ['hello wor', 'Next.']);
+    });
+
+    test('turning reading off mid-reply still turns the mic on', () async {
+      start(rearm: MicRearm.afterReply, autoRead: true);
+      await listen();
+      mics.single.pause('Hi.');
+      await settle();
+      await finishReply();
+      expect(state().speaking, isNotNull);
+      c.read(voiceAutoReadProvider.notifier).state = false;
+      await settle();
+      expect(sinks.single.ended, isTrue);
+      expect(mics, hasLength(2));
+    });
+
+    test('a speaker button that fails still turns the mic on', () async {
+      start(rearm: MicRearm.afterReply, autoRead: true);
+      await listen();
+      mics.single.pause('Hi.');
+      await settle();
+      await finishReply();
+      startSpeech = (_, {voice, quickStart}) async => throw 'no voice';
+      await voice.speak(reply);
+      await settle();
+      expect(state().speaking, isNull);
+      expect(mics, hasLength(2));
     });
 
     test('a failed reply or another conversation disarms it', () async {
@@ -398,6 +444,53 @@ void main() {
       expect(voice.inConversation, isFalse);
     });
 
+    test('text typed meanwhile is sent with the speech', () async {
+      start(rearm: MicRearm.always);
+      await listen();
+      composer = 'https://x.y';
+      mics.single.hear('summarise');
+      mics.single.pause('Summarise this.');
+      expect(sent, ['https://x.y Summarise this.']);
+    });
+
+    test('nothing is sent once it has ended', () async {
+      start(rearm: MicRearm.always);
+      await listen();
+      final ended = voice.endConversation();
+      mics.single.pause('Too late.'); // transcribed while closing
+      await ended;
+      expect(sent, isEmpty);
+      expect(composer, '');
+    });
+
+    test('opening it silences the reply being read', () async {
+      start(rearm: MicRearm.always, autoRead: true);
+      composer = 'typed';
+      send();
+      reply.text = 'Once upon';
+      chat.show(c.read(chatTranscriptProvider(ChatPath.shardRun)));
+      await settle();
+      expect(state().speaking, isNotNull);
+      await listen();
+      reply.text += ' a time';
+      chat.show(c.read(chatTranscriptProvider(ChatPath.shardRun)));
+      await settle();
+      expect(state().speaking, isNull);
+      expect(sinks, hasLength(1));
+    });
+
+    test('ending it before the reply has text loads no voice', () async {
+      start(rearm: MicRearm.always, autoRead: true);
+      c.read(voicePreloadProvider.notifier).state = false;
+      await listen();
+      mics.single.pause('Hi.');
+      await settle();
+      await voice.endConversation();
+      await settle();
+      expect(sinks, isEmpty);
+      expect(state().speaking, isNull);
+    });
+
     test('changing the setting closes the mic', () async {
       start(rearm: MicRearm.always);
       await listen();
@@ -406,6 +499,38 @@ void main() {
       expect(mics.single.open, isFalse);
       expect(state().listening, isFalse);
     });
+  });
+
+  test('a cancelled start does not replace the next one', () async {
+    start();
+    final open = startDictation;
+    final opened = [Completer<void>(), Completer<void>()];
+    startDictation =
+        (
+          client, {
+          required draft,
+          required onText,
+          onFinal,
+          onCapturing,
+          onWords,
+          onSpeech,
+          cancelEcho = false,
+        }) async {
+          final mic = await open(client, draft: draft, onText: onText);
+          await opened[mics.length - 1].future;
+          return mic;
+        };
+    final first = listen();
+    await settle();
+    await voice.cancelListening();
+    final second = listen();
+    await settle();
+    opened.first.complete();
+    await first;
+    opened.last.complete();
+    await second;
+    expect(mics.first.open, isFalse);
+    expect(mics.last.open, isTrue);
   });
 
   group('silence', () {
@@ -430,6 +555,28 @@ void main() {
       await Future<void>.delayed(overASecond);
       expect(state().listening, isFalse);
       expect(mics.single.open, isFalse);
+    });
+
+    test('does not cut off someone speaking', () async {
+      await open(MicRearm.always);
+      mics.single.onSpeech!(true); // no words transcribed yet
+      await Future<void>.delayed(overASecond);
+      expect(state().listening, isTrue);
+      mics.single.onSpeech!(false);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(state().listening, isTrue, reason: 'still being transcribed');
+      await Future<void>.delayed(overASecond);
+      expect(state().listening, isFalse, reason: 'it was only noise');
+    });
+
+    test('follows the setting while it runs', () async {
+      await open(MicRearm.always);
+      c.read(voiceMicTimeoutProvider.notifier).state = 0;
+      await Future<void>.delayed(overASecond);
+      expect(state().listening, isTrue);
+      c.read(voiceMicTimeoutProvider.notifier).state = 1;
+      await Future<void>.delayed(overASecond);
+      expect(state().listening, isFalse);
     });
 
     for (final (rearm, secs) in [
@@ -467,7 +614,7 @@ void main() {
 
   group('DictationText.restart', () {
     test('drops the rest of an utterance that was already sent', () {
-      final t = DictationText('')..partial('hello wor');
+      final t = DictationText(() => '')..partial('hello wor');
       t.restart();
       expect(t.dropping, isTrue);
       expect(t.text, '');
@@ -477,7 +624,7 @@ void main() {
     });
 
     test('between utterances drops nothing', () {
-      final t = DictationText('draft')..finalText('done');
+      final t = DictationText(() => 'draft')..finalText('done');
       t.restart();
       expect(t.dropping, isFalse);
       expect(t.text, '');

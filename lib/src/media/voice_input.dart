@@ -46,9 +46,16 @@ class PcmChunker {
 /// Composer text while dictating: what was typed before, then each finished
 /// utterance, then the one still being spoken.
 class DictationText {
-  DictationText(this.base) : _typed = base;
+  DictationText(this._draft)
+    : base = _draft(),
+      _typed = _draft(),
+      _shown = _draft();
+
+  /// Reads the composer, which the user may edit while the mic is open.
+  final String Function() _draft;
   String base;
   String _typed;
+  String _shown;
   final _finals = <String>[];
   String _partial = '';
   bool _dropping = false;
@@ -61,14 +68,28 @@ class DictationText {
   void restart() {
     _typed = '';
     _clear();
+    _shown = '';
+  }
+
+  /// Keep what the user typed since the text was last shown: all of it but
+  /// the words still being transcribed becomes the base.
+  void _keepEdits() {
+    final now = _draft();
+    if (now == _shown) return;
+    final at = _partial.isEmpty ? -1 : now.lastIndexOf(_partial);
+    base = at < 0 ? now : now.replaceRange(at, at + _partial.length, '');
+    _typed = base;
+    _finals.clear();
+    _shown = now;
   }
 
   /// Take back everything dictated, leaving what was typed. Returns that, or
   /// null when nothing was dictated.
   String? forget() {
     if (_finals.isEmpty && _partial.isEmpty) return null;
+    _keepEdits();
     _clear();
-    return base;
+    return _shown = base;
   }
 
   void _clear() {
@@ -82,14 +103,22 @@ class DictationText {
   void utteranceEnded() => _dropping = false;
 
   /// Put [earlier] ahead of everything dictated so far.
-  void carry(String earlier) =>
-      base = [earlier.trim(), base.trim()].where((s) => s.isNotEmpty).join(' ');
+  void carry(String earlier) {
+    _keepEdits();
+    base = [earlier.trim(), base.trim()].where((s) => s.isNotEmpty).join(' ');
+  }
 
-  void partial(String t) => _partial = t.trim();
+  void partial(String t) {
+    _keepEdits();
+    _partial = t.trim();
+    _shown = text;
+  }
 
   void finalText(String t) {
+    _keepEdits();
     if (t.trim().isNotEmpty) _finals.add(t.trim());
     _partial = '';
+    _shown = text;
   }
 
   bool get hasSpeech => _finals.isNotEmpty;
@@ -131,20 +160,22 @@ class Dictation implements MicSession {
     this._onText,
     this._onFinal,
     this._onWords,
+    this._onSpeech,
   );
 
   /// Throws [MicPermissionDenied] when the OS refuses the microphone.
   /// The microphone starts before the op opens and its audio is held until
   /// then, so nothing said after [onCapturing] is lost. [onWords] runs ahead
   /// of [onText] whenever words, not just noise, were heard. [onFinal] gets
-  /// each finished utterance alone.
+  /// each finished utterance alone. [onSpeech] follows the voice detector.
   static Future<Dictation> start(
     KwaaiRpcClient client, {
-    required String base,
+    required String Function() draft,
     required void Function(String text) onText,
     void Function(String utterance)? onFinal,
     void Function()? onCapturing,
     void Function()? onWords,
+    void Function(bool speaking)? onSpeech,
     bool cancelEcho = false,
   }) async {
     final rec = AudioRecorder();
@@ -178,7 +209,15 @@ class Dictation implements MicSession {
       );
       try {
         final started =
-            Dictation._(op, rec, DictationText(base), onText, onFinal, onWords)
+            Dictation._(
+                op,
+                rec,
+                DictationText(draft),
+                onText,
+                onFinal,
+                onWords,
+                onSpeech,
+              )
               .._mic = mic
               .._chunker = chunker;
         started._listen();
@@ -207,6 +246,7 @@ class Dictation implements MicSession {
   final void Function(String) _onText;
   final void Function(String)? _onFinal;
   final void Function()? _onWords;
+  final void Function(bool)? _onSpeech;
   late PcmChunker _chunker;
   final _done = Completer<void>();
   StreamSubscription<Uint8List>? _mic;
@@ -246,6 +286,8 @@ class Dictation implements MicSession {
   void _onFrame(pb.ServerFrame f) {
     if (f.whichBody() != pb.ServerFrame_Body.mediaEvent) return;
     final e = f.mediaEvent;
+    if (e.kind == pb.MediaEventKind.SPEECH_START) _onSpeech?.call(true);
+    if (e.kind == pb.MediaEventKind.SPEECH_END) _onSpeech?.call(false);
     if (_text.dropping) {
       // A FINAL with no words is never sent, so the next start ends it too.
       if (e.kind == pb.MediaEventKind.FINAL ||

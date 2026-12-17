@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kwaainet_gui/src/daemon/config_file.dart';
+import 'package:kwaainet_gui/src/daemon/daemon_state.dart';
 import 'package:kwaainet_gui/src/daemon/features_state.dart';
+import 'package:kwaainet_gui/src/daemon/paths.dart';
 import 'package:kwaainet_gui/src/settings.dart';
 import 'package:kwaainet_gui/src/ui/pages/settings_page.dart';
 import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
@@ -14,6 +16,16 @@ import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
 void main() {
   late Settings settings;
   late ProviderContainer container;
+  late Directory home;
+
+  setUp(() {
+    home = Directory.systemTemp.createTempSync('audio_tab');
+    KwaainetPaths.debugOverrideHome(home.path);
+  });
+  tearDown(() {
+    KwaainetPaths.debugResetHomeCache();
+    home.deleteSync(recursive: true);
+  });
 
   Future<void> pump(WidgetTester tester, {double width = 560}) async {
     SharedPreferences.setMockInitialValues({});
@@ -21,6 +33,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         voiceConfigProvider.overrideWith((_) async => const VoiceConfig()),
+        daemonStatusProvider.overrideWith((_) => const Stream.empty()),
       ],
     );
     addTearDown(container.dispose);
@@ -96,6 +109,19 @@ void main() {
     expect(
       find.textContaining('Use headphones'),
       Platform.isMacOS ? findsNothing : findsOneWidget,
+    );
+  });
+
+  testWidgets('closing Settings mid-edit keeps the edit', (tester) async {
+    await pump(tester);
+    await tester.enterText(find.byType(TextField).last, '60');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(); // the save refreshes its providers
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(tester.takeException(), isNull);
+    expect(
+      File(ConfigFile.path).readAsStringSync(),
+      contains('idle_unload_secs: 60'),
     );
   });
 
