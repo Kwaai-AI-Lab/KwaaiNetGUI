@@ -10,6 +10,7 @@ import '../chat/kwaai_rpc_client.dart';
 import '../daemon/config_file.dart';
 import '../daemon/features_state.dart';
 import '../settings.dart';
+import 'voice_commands.dart';
 import 'voice_input.dart';
 import 'voice_output.dart';
 import 'voices.dart';
@@ -136,8 +137,10 @@ class VoiceController extends Notifier<VoiceState> {
       if (!on) unawaited(stopReading());
     });
     ref.onDispose(() {
+      _silence?.cancel();
       unawaited(_dictation?.cancel());
       unawaited(_playback?.stop());
+      _playback = null; // its end is no longer ours to handle
     });
     return const VoiceState();
   }
@@ -171,6 +174,12 @@ class VoiceController extends Notifier<VoiceState> {
 
   bool get _autoRead =>
       ref.read(voiceAutoReadProvider) && ref.read(voiceTtsOnProvider);
+
+  // Ends a conversation once nobody is talking.
+  Timer? _silence;
+
+  // Shows text in the composer the mic was opened for.
+  void Function(String text)? _showText;
 
   // Reopens the mic as it was last opened, and the reply it waits for.
   Future<void> Function()? _reopenMic;
@@ -234,6 +243,7 @@ class VoiceController extends Notifier<VoiceState> {
     if (_micBusy) return;
     _listenPending = true;
     _duplex = ref.read(voiceMicRearmProvider) == MicRearm.always;
+    _showText = onText;
     _reopenMic = () =>
         startListening(draft: draft, onText: onText, onSend: onSend);
     state = state.copyWith(micStarting: true, micArmed: false);
@@ -244,15 +254,20 @@ class VoiceController extends Notifier<VoiceState> {
         _client,
         base: draft(),
         onText: onText,
-        onFinal: (_) {
+        onFinal: (utterance) {
+          if (_duplex && _obey(utterance)) return;
           if (_duplex || ref.read(voiceAutoSendProvider) == true) onSend();
         },
-        onWords: _duplex ? _interrupt : null,
+        onWords: () {
+          if (_duplex) _interrupt();
+          _watchSilence();
+        },
         cancelEcho: _duplex,
         // Red only once audio flows: words spoken earlier would be lost.
         onCapturing: () {
           if (_listenPending) {
             state = state.copyWith(micStarting: false, listening: true);
+            _watchSilence();
           }
         },
       );
@@ -320,18 +335,71 @@ class VoiceController extends Notifier<VoiceState> {
     state = state.copyWith(micArmed: true);
   }
 
-  /// The user spoke over the reply: stop writing and reading it.
+  bool get _writing => ref.read(chatStreamingProvider(ChatPath.shardRun));
+
+  bool get _replying => _writing || state.speaking != null || _autoMsg != null;
+
+  /// The user spoke over the reply.
   void _interrupt() {
+    if (!_replying) return;
     final msgs = ref.read(chatTranscriptProvider(ChatPath.shardRun));
-    final writing = msgs.isNotEmpty && msgs.last.streaming;
-    if (!writing && state.speaking == null && _autoMsg == null) return;
-    unawaited(stopReading());
-    if (!writing) return;
     // Nothing answered yet: this is the same question after a pause.
-    if (msgs.last.text.trim().isEmpty && msgs.length > 1) {
+    if (_writing && msgs.last.text.trim().isEmpty && msgs.length > 1) {
       _dictation?.carry(msgs[msgs.length - 2].text);
     }
+    _stopReply();
+  }
+
+  /// Stop writing the reply and reading it.
+  void _stopReply() {
+    unawaited(stopReading());
+    if (!_writing) return;
     ref.read(chatTranscriptProvider(ChatPath.shardRun).notifier).cancel();
+  }
+
+  /// Acts on a spoken command. False when [utterance] is a message.
+  bool _obey(String utterance) {
+    switch (parseVoiceCommand(utterance)) {
+      case null:
+        return false;
+      case VoiceCommand.quiet:
+        // Its words already interrupted the reply.
+        _forgetDictated();
+      case VoiceCommand.end:
+        unawaited(endConversation());
+    }
+    return true;
+  }
+
+  void _forgetDictated() {
+    final typed = _dictation?.forget();
+    if (typed != null) _showText?.call(typed);
+  }
+
+  /// Whether the mic is open in [MicRearm.always].
+  bool get inConversation => _duplex && state.listening;
+
+  /// Close the mic and stop the reply; anything half-heard is not sent.
+  Future<void> endConversation() async {
+    _forgetDictated();
+    final closed = cancelListening();
+    _stopReply();
+    await closed;
+  }
+
+  /// Restarts the silence timeout. Replies do not count as silence.
+  void _watchSilence() {
+    _silence?.cancel();
+    if (!inConversation) return;
+    final secs = ref.read(voiceMicTimeoutProvider) ?? defaultMicTimeoutSecs;
+    if (secs == 0) return;
+    _silence = Timer(Duration(seconds: secs), () {
+      if (_replying) {
+        _watchSilence();
+      } else {
+        unawaited(cancelListening());
+      }
+    });
   }
 
   void _trackArmedReply(List<ChatMessage> msgs) {
@@ -394,6 +462,7 @@ class VoiceController extends Notifier<VoiceState> {
     if (m != null) _noAuto[m] = true;
     await stopSpeaking();
     _maybeRearm();
+    _watchSilence();
   }
 
   Future<void> stopSpeaking() async {
@@ -461,6 +530,7 @@ class VoiceController extends Notifier<VoiceState> {
       return;
     }
     _maybeRearm();
+    _watchSilence();
   }
 
   @visibleForTesting
@@ -468,6 +538,7 @@ class VoiceController extends Notifier<VoiceState> {
     _trackArmedReply(msgs);
     _readTranscript(msgs);
     _maybeRearm();
+    _watchSilence();
   }
 
   void _readTranscript(List<ChatMessage> msgs) {
@@ -590,7 +661,7 @@ Future<MicSession> Function(
   KwaaiRpcClient client, {
   required String base,
   required void Function(String text) onText,
-  void Function(String text)? onFinal,
+  void Function(String utterance)? onFinal,
   void Function()? onCapturing,
   void Function()? onWords,
   bool cancelEcho,

@@ -70,6 +70,7 @@ class Settings {
   static const _voiceAutoSendKey = 'voice.autoSend';
   static const _voiceTtsEnabledKey = 'voice.ttsEnabled';
   static const _voiceSttEnabledKey = 'voice.sttEnabled';
+  static const _voiceMicTimeoutKey = 'voice.micTimeoutSecs';
   static const _voicePreloadKey = 'voice.preload';
   static const _voiceMicRearmKey = 'voice.micRearm';
 
@@ -173,6 +174,10 @@ class Settings {
   bool? get voiceTtsEnabled => _prefs.getBool(_voiceTtsEnabledKey);
   bool? get voiceSttEnabled => _prefs.getBool(_voiceSttEnabledKey);
 
+  /// Seconds of silence that end a [MicRearm.always] conversation; 0 = never.
+  /// Null = unset ([defaultMicTimeoutSecs]).
+  int? get voiceMicTimeout => _prefs.getInt(_voiceMicTimeoutKey);
+
   /// Load the voice when a message is sent, not when its reply starts.
   /// Null = unset (on).
   bool? get voicePreload => _prefs.getBool(_voicePreloadKey);
@@ -188,6 +193,14 @@ class Settings {
   Future<void> setVoiceAutoSend(bool? v) => _setBool(_voiceAutoSendKey, v);
   Future<void> setVoiceTtsEnabled(bool? v) => _setBool(_voiceTtsEnabledKey, v);
   Future<void> setVoiceSttEnabled(bool? v) => _setBool(_voiceSttEnabledKey, v);
+
+  Future<void> setVoiceMicTimeout(int? v) async {
+    if (v == null) {
+      await _prefs.remove(_voiceMicTimeoutKey);
+    } else {
+      await _prefs.setInt(_voiceMicTimeoutKey, v);
+    }
+  }
 
   Future<void> setVoicePreload(bool? v) => _setBool(_voicePreloadKey, v);
 
@@ -331,11 +344,14 @@ final inferencePanelVisibleProvider = Provider<bool>(
 /// the Settings UI's Experimental tab, watched by the main page's tab bar.
 final ragEnabledProvider = StateProvider<bool>((_) => false);
 
+const defaultMicTimeoutSecs = 30;
+
 /// Mirrors of the `voice*` settings, seeded by main.dart. Null = unset.
 final voiceAutoReadProvider = StateProvider<bool>((_) => false);
 final voiceAutoSendProvider = StateProvider<bool?>((_) => null);
 final voiceTtsEnabledProvider = StateProvider<bool?>((_) => null);
 final voiceSttEnabledProvider = StateProvider<bool?>((_) => null);
+final voiceMicTimeoutProvider = StateProvider<int?>((_) => null);
 final voicePreloadProvider = StateProvider<bool?>((_) => null);
 final voiceMicRearmProvider = StateProvider<MicRearm?>((_) => null);
 

@@ -91,13 +91,15 @@ class _Mic implements MicSession {
     onWords?.call();
     text.finalText(words);
     onText(text.text);
-    onFinal?.call(text.text);
+    onFinal?.call(words);
   }
 
   @override
   Future<void> get done => _done.future;
   @override
   void restart() => text.restart();
+  @override
+  String? forget() => text.forget();
   @override
   void carry(String earlier) => text.carry(earlier);
   @override
@@ -332,6 +334,70 @@ void main() {
       expect(sent.last, 'What is the weather in Paris?');
     });
 
+    test('a command silences the reply and is not sent', () async {
+      start(rearm: MicRearm.always, autoRead: true);
+      await listen();
+      mics.single.pause('Tell me a story.');
+      reply.text = 'Once upon a time.';
+      chat.show(c.read(chatTranscriptProvider(ChatPath.shardRun)));
+      await settle();
+
+      mics.single.hear('Stop');
+      mics.single.pause('Stop.');
+      await settle();
+      expect(sent, ['Tell me a story.']);
+      expect(chat.cancels, 1);
+      expect(state().speaking, isNull);
+      expect(composer, '');
+      expect(state().listening, isTrue);
+
+      mics.single.pause('Another one.');
+      expect(sent.last, 'Another one.');
+    });
+
+    test('a command right after a question drops the question too', () async {
+      start(rearm: MicRearm.always);
+      await listen();
+      mics.single.pause('What is the weather');
+      mics.single.pause('Never mind.');
+      expect(sent, ['What is the weather']);
+      expect(chat.cancels, 1);
+      expect(composer, '');
+    });
+
+    test('goodbye ends it', () async {
+      start(rearm: MicRearm.always);
+      await listen();
+      mics.single.pause("That's all, thanks.");
+      await settle();
+      expect(sent, isEmpty);
+      expect(composer, '');
+      expect(mics.single.open, isFalse);
+      expect(state().listening, isFalse);
+    });
+
+    test('ending it drops what was half-heard, not what was typed', () async {
+      start(rearm: MicRearm.always);
+      composer = 'typed';
+      await listen();
+      mics.single.hear('and then');
+      expect(composer, 'typed and then');
+      await voice.endConversation();
+      expect(composer, 'typed');
+      expect(sent, isEmpty);
+      expect(mics.single.open, isFalse);
+    });
+
+    test('ending it stops the reply', () async {
+      start(rearm: MicRearm.always);
+      await listen();
+      mics.single.pause('Hi.');
+      expect(voice.inConversation, isTrue);
+      await voice.endConversation();
+      expect(chat.cancels, 1);
+      expect(voice.inConversation, isFalse);
+    });
+
     test('changing the setting closes the mic', () async {
       start(rearm: MicRearm.always);
       await listen();
@@ -340,6 +406,43 @@ void main() {
       expect(mics.single.open, isFalse);
       expect(state().listening, isFalse);
     });
+  });
+
+  group('silence', () {
+    const overASecond = Duration(milliseconds: 1200);
+
+    Future<void> open(MicRearm? rearm, {int secs = 1}) async {
+      start(rearm: rearm);
+      c.read(voiceMicTimeoutProvider.notifier).state = secs;
+      await listen();
+    }
+
+    test('closes a conversation, but not during a reply', () async {
+      await open(MicRearm.always);
+      mics.single.pause('Hi.');
+      await Future<void>.delayed(overASecond);
+      expect(state().listening, isTrue, reason: 'the reply is being written');
+      await finishReply();
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      mics.single.hear('so');
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(state().listening, isTrue, reason: 'speech starts it over');
+      await Future<void>.delayed(overASecond);
+      expect(state().listening, isFalse);
+      expect(mics.single.open, isFalse);
+    });
+
+    for (final (rearm, secs) in [
+      (MicRearm.always, 0),
+      (MicRearm.afterReply, 1),
+      (null, 1),
+    ]) {
+      test('leaves the mic open with $rearm and $secs s', () async {
+        await open(rearm, secs: secs);
+        await Future<void>.delayed(overASecond);
+        expect(state().listening, isTrue);
+      });
+    }
   });
 
   test('turning a direction off stops it', () async {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/chat_history.dart';
@@ -629,7 +630,29 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
   bool _autofocused = false;
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  /// Esc ends a conversation, wherever the focus is: the composer loses it
+  /// while a reply streams.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        widget.path != ChatPath.shardRun ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
+    final voice = ref.read(voiceControllerProvider.notifier);
+    if (!voice.inConversation) return false;
+    unawaited(voice.endConversation());
+    return true;
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();

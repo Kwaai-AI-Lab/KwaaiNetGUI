@@ -135,6 +135,7 @@ Future<void> main() async {
       voiceAutoSendProvider.overrideWith((_) => settings.voiceAutoSend),
       voiceTtsEnabledProvider.overrideWith((_) => settings.voiceTtsEnabled),
       voiceSttEnabledProvider.overrideWith((_) => settings.voiceSttEnabled),
+      voiceMicTimeoutProvider.overrideWith((_) => settings.voiceMicTimeout),
       voicePreloadProvider.overrideWith((_) => settings.voicePreload),
       voiceMicRearmProvider.overrideWith((_) => settings.voiceMicRearm),
       chatHistoryStoreProvider.overrideWithValue(ChatHistoryStore(historyDir)),

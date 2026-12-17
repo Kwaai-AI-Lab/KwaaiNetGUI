@@ -96,15 +96,21 @@ class MicButton extends ConsumerWidget {
         onPressed: voice.cancelListening,
       );
     }
+    final conversation = ref.watch(voiceMicRearmProvider) == MicRearm.always;
     return IconButton(
-      tooltip: listening ? 'Stop dictation' : 'Dictate',
+      tooltip: switch ((listening, conversation)) {
+        (true, true) => 'End the conversation (Esc)',
+        (true, false) => 'Stop dictation',
+        (false, true) => 'Start a conversation',
+        (false, false) => 'Dictate',
+      },
       isSelected: listening,
       style: _compact(
         listening ? context.kwaai.buttonDestructive : scheme.onSurfaceVariant,
       ),
       icon: Icon(listening ? Icons.mic : Icons.mic_none, size: 20),
       onPressed: () => listening
-          ? voice.stopListening()
+          ? (conversation ? voice.endConversation() : voice.stopListening())
           : runVoiceAction(
               context,
               ref,

@@ -3556,7 +3556,8 @@ class AudioSettingsTab extends ConsumerWidget {
         'aloud.',
     MicRearm.always:
         'Press the microphone once and talk. Each message is sent when you '
-        'pause, and speaking interrupts the reply.'
+        'pause, and speaking interrupts the reply. Say “stop” to silence it. '
+        'Say “goodbye”, click the microphone or press Esc to end.'
         '${micCancelsEcho ? '' : ' Use headphones: through speakers, the '
                   'reply would interrupt itself.'}',
   };
@@ -3666,6 +3667,21 @@ class AudioSettingsTab extends ConsumerWidget {
                 _Help(
                   _rearmHelp[rearm ?? MicRearm.never]!,
                   others: _rearmHelp.values,
+                ),
+                _NumberSetting(
+                  label: 'End the conversation after silence (seconds)',
+                  initial: settings.voiceMicTimeout,
+                  hint: '$defaultMicTimeoutSecs',
+                  min: 0,
+                  max: 3600,
+                  enabled: sttOn && conversation,
+                  onChanged: saver(
+                    settings.setVoiceMicTimeout,
+                    voiceMicTimeoutProvider,
+                  ),
+                  help:
+                      'For an always-on microphone. Replies do not count as '
+                      'silence. 0 never ends it.',
                 ),
                 _SwitchRow(
                   label: 'Send dictated messages when you stop speaking',

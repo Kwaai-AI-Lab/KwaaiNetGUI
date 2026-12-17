@@ -68,11 +68,15 @@ void main() {
 
   testWidgets('conversation implies sending, and is saved', (tester) async {
     await pump(tester);
+    bool timeoutEnabled() =>
+        tester.widget<TextField>(find.byType(TextField).first).enabled!;
+    expect(timeoutEnabled(), isFalse);
     await tester.tap(find.text('Stays off'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Always on (conversation)').last);
     await tester.pumpAndSettle();
     expect(settings.voiceMicRearm, MicRearm.always);
+    expect(timeoutEnabled(), isTrue);
     expect(container.read(voiceMicRearmProvider), MicRearm.always);
 
     await tester.tap(

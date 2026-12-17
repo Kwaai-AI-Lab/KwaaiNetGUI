@@ -46,8 +46,9 @@ class PcmChunker {
 /// Composer text while dictating: what was typed before, then each finished
 /// utterance, then the one still being spoken.
 class DictationText {
-  DictationText(this.base);
+  DictationText(this.base) : _typed = base;
   String base;
+  String _typed;
   final _finals = <String>[];
   String _partial = '';
   bool _dropping = false;
@@ -58,8 +59,21 @@ class DictationText {
 
   /// The text was sent: start again from nothing.
   void restart() {
+    _typed = '';
+    _clear();
+  }
+
+  /// Take back everything dictated, leaving what was typed. Returns that, or
+  /// null when nothing was dictated.
+  String? forget() {
+    if (_finals.isEmpty && _partial.isEmpty) return null;
+    _clear();
+    return base;
+  }
+
+  void _clear() {
     _dropping = _dropping || _partial.isNotEmpty;
-    base = '';
+    base = _typed;
     _finals.clear();
     _partial = '';
   }
@@ -95,6 +109,9 @@ abstract interface class MicSession {
   /// The text was sent; keep listening and start again from nothing.
   void restart();
 
+  /// Take back everything dictated; see [DictationText.forget].
+  String? forget();
+
   /// Put [earlier] ahead of what is being dictated.
   void carry(String earlier);
 
@@ -119,12 +136,13 @@ class Dictation implements MicSession {
   /// Throws [MicPermissionDenied] when the OS refuses the microphone.
   /// The microphone starts before the op opens and its audio is held until
   /// then, so nothing said after [onCapturing] is lost. [onWords] runs ahead
-  /// of [onText] whenever words, not just noise, were heard.
+  /// of [onText] whenever words, not just noise, were heard. [onFinal] gets
+  /// each finished utterance alone.
   static Future<Dictation> start(
     KwaaiRpcClient client, {
     required String base,
     required void Function(String text) onText,
-    void Function(String text)? onFinal,
+    void Function(String utterance)? onFinal,
     void Function()? onCapturing,
     void Function()? onWords,
     bool cancelEcho = false,
@@ -247,7 +265,7 @@ class Dictation implements MicSession {
       case pb.MediaEventKind.FINAL:
         _text.finalText(e.text);
         _onText(_text.text);
-        _onFinal?.call(_text.text);
+        _onFinal?.call(e.text);
       default:
         break;
     }
@@ -255,6 +273,9 @@ class Dictation implements MicSession {
 
   @override
   void restart() => _text.restart();
+
+  @override
+  String? forget() => _text.forget();
 
   @override
   void carry(String earlier) => _text.carry(earlier);
