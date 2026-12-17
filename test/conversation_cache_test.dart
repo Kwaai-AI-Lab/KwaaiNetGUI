@@ -56,15 +56,13 @@ void main() {
       ..reusedTokens = reused
       ..prefillTokens = prefill;
 
-    test('a hit or partial says how much was reused', () {
-      expect(
-        cacheDecisionLine(d(pb.ConversationCache_State.HIT, reused: 12345)),
-        'Reusing cached context (12,345 tokens)',
-      );
-      expect(
-        cacheDecisionLine(d(pb.ConversationCache_State.PARTIAL, reused: 800)),
-        'Reusing cached context (800 tokens)',
-      );
+    test('a hit or partial is not worth a line', () {
+      for (final s in [
+        pb.ConversationCache_State.HIT,
+        pb.ConversationCache_State.PARTIAL,
+      ]) {
+        expect(cacheDecisionLine(d(s, reused: 12345, prefill: 4000)), isNull);
+      }
     });
 
     test('a large re-prefill is announced, a small one is not', () {
