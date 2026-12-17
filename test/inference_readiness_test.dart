@@ -194,6 +194,8 @@ void main() {
         ),
       );
       await c.read(blockCoverageProvider.future);
+      // Loaded first: its arrival would re-emit the same level.
+      await c.read(chatConfigProvider.future);
       final levels = <ReadinessLevel>[];
       final sub = c.listen(
         inferenceReadinessProvider,
