@@ -364,14 +364,17 @@ class KwaaiRpcClient {
   /// awaiting an id before subscribing would deadlock, since the
   /// request isn't sent until the stream is listened to.
   ///
-  /// [messages] is the conversation so far, ending on [prompt].
+  /// [messages] is the conversation so far, ending on [prompt] — or, with
+  /// [continueFinal], on the partial assistant reply to continue.
   /// [conversationId] and [onCache] are as on [SessionClient.shardRunOp].
   Stream<String> chatStreamCancellable(
     String prompt, {
     required void Function(int? operationId) onOperationId,
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
+    void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
+    bool continueFinal = false,
     String? conversationId,
     void Function(pb.ConversationCache)? onCache,
   }) async* {
@@ -382,6 +385,8 @@ class KwaaiRpcClient {
       prompt,
       events: onEvents != null,
       messages: messages,
+      continueFinal: continueFinal,
+      onFinish: onFinish,
       conversationId: conversationId,
       onCache: onCache,
     );
@@ -441,13 +446,14 @@ class KwaaiRpcClient {
     }
   }
 
-  /// Live model block-coverage feed. The daemon pushes one update per
-  /// [intervalSecs]; the daemon-side operation is cancelled when the
-  /// listener unsubscribes. Errors on session/channel teardown — callers
+  /// Live model block-coverage feed, pushed by the daemon as coverage
+  /// changes. It re-reads the DHT every [intervalSecs] (null: the daemon's
+  /// default); the daemon-side operation is cancelled when the listener
+  /// unsubscribes. Errors on session/channel teardown — callers
   /// (the coverage provider) resubscribe when connectivity returns, so
   /// like [daemonVersion] this doesn't reset the channel itself.
   Stream<pb.BlockCoverageUpdate> blockCoverageStream({
-    int intervalSecs = 5,
+    int? intervalSecs,
   }) async* {
     final session = await _sessionOrInit();
     final op = session.blockCoverageSubscribe(intervalSecs: intervalSecs);

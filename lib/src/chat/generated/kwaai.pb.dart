@@ -1409,6 +1409,7 @@ class ShardRunRequest extends $pb.GeneratedMessage {
     $core.String? conversationId,
     $core.bool? events,
     $core.Iterable<ChatTurn>? messages,
+    $core.bool? continueFinal,
   }) {
     final result = create();
     if (role != null) result.role = role;
@@ -1417,6 +1418,7 @@ class ShardRunRequest extends $pb.GeneratedMessage {
     if (conversationId != null) result.conversationId = conversationId;
     if (events != null) result.events = events;
     if (messages != null) result.messages.addAll(messages);
+    if (continueFinal != null) result.continueFinal = continueFinal;
     return result;
   }
 
@@ -1440,6 +1442,7 @@ class ShardRunRequest extends $pb.GeneratedMessage {
     ..aOB(5, _omitFieldNames ? '' : 'events')
     ..pPM<ChatTurn>(6, _omitFieldNames ? '' : 'messages',
         subBuilder: ChatTurn.create)
+    ..aOB(7, _omitFieldNames ? '' : 'continueFinal')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1520,11 +1523,25 @@ class ShardRunRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(5)
   void clearEvents() => $_clearField(5);
 
-  /// The whole conversation, oldest first, ending on the user turn to answer;
-  /// when set, role/content are ignored. The client owns the transcript.
-  /// Also set role/content to that last turn: an older daemon answers it alone.
+  /// The whole conversation, oldest first, ending on the user turn to answer
+  /// (or, with continue_final, on the reply to continue); when set,
+  /// role/content are ignored. The client owns the transcript. Also set
+  /// role/content to the last user turn: an older daemon answers it alone.
   @$pb.TagNumber(6)
   $pb.PbList<ChatTurn> get messages => $_getList(5);
+
+  /// messages ends on a partial assistant reply (cut off at max_tokens):
+  /// generate more of it instead of a new answer. Streams only the new text.
+  /// A daemon with messages but predating this field rejects the request;
+  /// one predating messages answers role/content afresh.
+  @$pb.TagNumber(7)
+  $core.bool get continueFinal => $_getBF(6);
+  @$pb.TagNumber(7)
+  set continueFinal($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasContinueFinal() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearContinueFinal() => $_clearField(7);
 }
 
 /// One turn of a ShardRunRequest conversation.
@@ -1921,6 +1938,7 @@ class BlockPeer extends $pb.GeneratedMessage {
     $core.double? throughput,
     $core.double? trustScore,
     $core.String? trustTier,
+    $core.bool? isSelf,
   }) {
     final result = create();
     if (peerId != null) result.peerId = peerId;
@@ -1930,6 +1948,7 @@ class BlockPeer extends $pb.GeneratedMessage {
     if (throughput != null) result.throughput = throughput;
     if (trustScore != null) result.trustScore = trustScore;
     if (trustTier != null) result.trustTier = trustTier;
+    if (isSelf != null) result.isSelf = isSelf;
     return result;
   }
 
@@ -1953,6 +1972,7 @@ class BlockPeer extends $pb.GeneratedMessage {
     ..aD(5, _omitFieldNames ? '' : 'throughput')
     ..aD(6, _omitFieldNames ? '' : 'trustScore')
     ..aOS(7, _omitFieldNames ? '' : 'trustTier')
+    ..aOB(8, _omitFieldNames ? '' : 'isSelf')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2043,6 +2063,16 @@ class BlockPeer extends $pb.GeneratedMessage {
   $core.bool hasTrustTier() => $_has(6);
   @$pb.TagNumber(7)
   void clearTrustTier() => $_clearField(7);
+
+  /// This entry is the answering node's own shard.
+  @$pb.TagNumber(8)
+  $core.bool get isSelf => $_getBF(7);
+  @$pb.TagNumber(8)
+  set isSelf($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasIsSelf() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearIsSelf() => $_clearField(8);
 }
 
 /// Snapshot of which peers cover which blocks of the model.

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:kwaainet_gui/src/daemon/block_coverage_state.dart';
 import 'package:kwaainet_gui/src/ui/pages/sharding_tab.dart';
 
 /// The staleness cue exists because the daemon suppresses block-coverage

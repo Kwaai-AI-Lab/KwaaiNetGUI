@@ -55,8 +55,33 @@ int contextWindowStart(
   return keep == 0 ? prior.length : after[after.length - keep];
 }
 
-/// The conversation to send for [prompt]: [systemPrompt] if any, the
-/// sendable exchanges in the window (see [contextWindowStart]), then [prompt].
+/// The first sendable exchange, kept in every request like the system prompt:
+/// it often holds the material the chat is about. None when no context is
+/// sent at all ([exchanges] <= 0).
+int? _pinnedExchange(List<ChatMessage> prior, int exchanges) {
+  if (exchanges <= 0) return null;
+  final sendable = _sendableExchanges(prior);
+  return sendable.isEmpty ? null : sendable.first;
+}
+
+/// Transcript index above which some exchanges are no longer sent — the
+/// window has moved past them, and only the pinned first one stays. Null
+/// when nothing between the two has been dropped.
+int? contextDroppedAbove(
+  List<ChatMessage> prior, {
+  int windowStart = 0,
+  int exchanges = defaultContextExchanges,
+}) {
+  final pinned = _pinnedExchange(prior, exchanges);
+  if (pinned == null) return null;
+  final dropped = _sendableExchanges(prior)
+      .any((i) => i > pinned && i < windowStart);
+  return dropped ? windowStart : null;
+}
+
+/// The conversation to send for [prompt]: [systemPrompt] if any, the first
+/// exchange (see [_pinnedExchange]), the sendable exchanges in the window
+/// (see [contextWindowStart]), then [prompt].
 List<pb.ChatTurn> conversationTurns(
   List<ChatMessage> prior,
   String prompt, {
@@ -69,17 +94,24 @@ List<pb.ChatTurn> conversationTurns(
     from: windowStart,
     exchanges: exchanges,
   );
+  final pinned = _pinnedExchange(prior, exchanges);
   return [
     if (systemPrompt.trim().isNotEmpty)
       pb.ChatTurn(role: 'system', content: systemPrompt),
     for (final i in _sendableExchanges(prior))
-      if (i >= start) ...[
+      if (i >= start || i == pinned) ...[
         pb.ChatTurn(role: 'user', content: prior[i].text),
         pb.ChatTurn(role: 'assistant', content: prior[i + 1].text),
       ],
     pb.ChatTurn(role: 'user', content: prompt),
   ];
 }
+
+/// Whether Send on an empty composer would continue the last reply.
+bool canContinue(List<ChatMessage> messages) =>
+    messages.length >= 2 &&
+    messages[messages.length - 2].role == 'user' &&
+    messages.last.continuable;
 
 /// Which gRPC method drives a given transcript. Each path keeps its
 /// own message history + in-flight subscription, so the main chat
@@ -125,6 +157,14 @@ class ChatTranscriptNotifier
 
   /// Sticky context-window start per conversation id ('' when it has none).
   final _windowStarts = <String, int>{};
+
+  /// Where the on-screen conversation's last request started its window.
+  int get windowStart =>
+      _windowStarts[(_keepsHistory
+              ? ref.read(activeConversationIdProvider)
+              : null) ??
+          ''] ??
+      0;
 
   /// How long token arrivals are coalesced before the UI rebuilds.
   ///
@@ -227,7 +267,80 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     );
     final user = ChatMessage(role: 'user', text: prompt);
     final assistant = ChatMessage(role: 'assistant', text: '', streaming: true);
+    // A new turn supersedes any failed continue.
+    for (final m in state) {
+      m.continueError = null;
+    }
     state = [...state, user, assistant];
+    return _stream(
+      prompt,
+      messages,
+      assistant,
+      conversationId: conversationId,
+      firstTurn: firstTurn,
+    );
+  }
+
+  /// Carry on with the last reply where the token limit or Stop cut it
+  /// off: the daemon gets it as an open assistant turn and the new tokens
+  /// are appended to the same message. Same window and cache key as the
+  /// turn it extends.
+  Future<void> continueLast() async {
+    if (_sub != null || _path != ChatPath.shardRun || !canContinue(state)) {
+      return;
+    }
+    final assistant = state.last;
+    final prompt = state[state.length - 2].text;
+    final prior = state.sublist(0, state.length - 2);
+    _log('[${_path.name}] > (continue)');
+    final conversationId = _keepsHistory
+        ? ref.read(activeConversationIdProvider)
+        : null;
+    final exchanges = ref.read(contextExchangesProvider);
+    final messages = [
+      ...conversationTurns(
+        prior,
+        prompt,
+        systemPrompt: ref.read(systemPromptProvider),
+        exchanges: exchanges,
+        windowStart: contextWindowStart(
+          prior,
+          from: _windowStarts[conversationId ?? ''] ?? 0,
+          exchanges: exchanges,
+        ),
+      ),
+      pb.ChatTurn(role: 'assistant', content: assistant.text),
+    ];
+    final original = (
+      text: assistant.text,
+      finishReason: assistant.finishReason,
+    );
+    assistant
+      ..streaming = true
+      ..finishReason = null
+      ..continueError = null;
+    state = [...state];
+    return _stream(
+      prompt,
+      messages,
+      assistant,
+      continueFinal: true,
+      restoreOnError: original,
+      conversationId: conversationId,
+      firstTurn: _sendableExchanges(prior).isEmpty,
+    );
+  }
+
+  /// Run one request and stream its tokens onto [assistant].
+  Future<void> _stream(
+    String prompt,
+    List<pb.ChatTurn> messages,
+    ChatMessage assistant, {
+    bool continueFinal = false,
+    ({String text, String? finishReason})? restoreOnError,
+    String? conversationId,
+    bool firstTurn = false,
+  }) {
     _persist();
     _lastSave = DateTime.now();
     final client = ref.read(kwaaiRpcClientProvider);
@@ -291,7 +404,11 @@ What a vast and fascinating topic! Here are some bullet points about the univers
               }
             : null,
         onSlow: watchSlow,
+        onFinish: (reason) {
+          if (run == _run) assistant.finishReason = reason;
+        },
         messages: messages,
+        continueFinal: continueFinal,
         conversationId: conversationId,
         onCache: onCache,
       ),
@@ -334,9 +451,19 @@ What a vast and fascinating topic! Here are some bullet points about the univers
         // from raising the error bar. An *unsolicited* CANCELLED (the
         // daemon aborting on its own, subscription still live) does
         // arrive here and is surfaced normally, which is correct.
-        assistant.error = e is SessionOpError
+        final error = e is SessionOpError
             ? ChatError(code: e.code, message: e.message)
             : ChatError(code: 0, message: e.toString());
+        // A failed continue leaves the reply as it was — text, finish
+        // reason and its place in the context — and reports on the side.
+        if (restoreOnError case (:final text, :final finishReason)) {
+          assistant
+            ..text = text
+            ..finishReason = finishReason
+            ..continueError = error;
+        } else {
+          assistant.error = error;
+        }
         assistant.streaming = false;
         _forgetCache(conversationId);
         _flushBump();
@@ -396,7 +523,9 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     _sub?.cancel();
     _sub = null;
     if (state.isNotEmpty && state.last.streaming) {
-      state.last.streaming = false;
+      state.last
+        ..streaming = false
+        ..finishReason = ChatMessage.stopped;
     }
     // Unconditional: a pending bump must be cleared even when the last
     // message wasn't mid-stream, so it can't fire after teardown.
@@ -466,7 +595,12 @@ What a vast and fascinating topic! Here are some bullet points about the univers
     _bumpTimer?.cancel();
     _bumpTimer = null;
     _clearSlow();
-    if (wasLive && state.isNotEmpty) state.last.streaming = false;
+    // Leaving mid-reply is a stop: keep it continuable when switched back.
+    if (wasLive && state.isNotEmpty) {
+      state.last
+        ..streaming = false
+        ..finishReason = ChatMessage.stopped;
+    }
     // Save the partial answer; an idle transcript is already saved.
     if (wasLive && persist) _persist();
   }

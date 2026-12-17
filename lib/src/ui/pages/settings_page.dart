@@ -3296,6 +3296,16 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
   ChatConfig? _chat;
   Timer? _saveTimer;
 
+  /// Held for [_flush], which can finish after this tab is gone (a save
+  /// started from [dispose]), when `ref` can no longer be used.
+  late ProviderContainer _container;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+  }
+
   @override
   void dispose() {
     // Leaving the tab mid-pause must not drop the edit.
@@ -3317,10 +3327,15 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
   Future<void> _flush() async {
     final chat = _chat;
     if (chat == null) return;
+    final container = _container;
     try {
       await ConfigFile.saveChat(chat);
+      // Others show these keys too (the chat's max tokens label).
+      container.invalidate(chatConfigProvider);
     } catch (e) {
-      ref.read(daemonErrorProvider.notifier).set('Could not save config: $e');
+      container
+          .read(daemonErrorProvider.notifier)
+          .set('Could not save config: $e');
     }
   }
 
@@ -3334,10 +3349,12 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
     // the next save here writes its stale keys back over that edit.
     ref.listen(chatConfigProvider, (_, next) {
       if (next is! AsyncData<ChatConfig>) return;
-      _saveTimer?.cancel();
+      // An unsaved edit wins when it saves; otherwise disk is the truth.
+      if (_saveTimer?.isActive ?? false) return;
       setState(() {
+        // Rebuild the copy-once field only for a new value, or it loses focus.
+        if (next.value.maxTokens != _chat?.maxTokens) _generation++;
         _chat = next.value;
-        _generation++;
       });
     });
     final loaded = ref.watch(chatConfigProvider);

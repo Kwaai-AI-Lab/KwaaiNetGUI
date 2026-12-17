@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chat/generated/kwaai.pb.dart' as pb;
 import '../chat/kwaai_rpc_client.dart';
+import 'block_coverage_state.dart';
 
 /// Live local-p2p feed from the daemon: connections, the DHT routing table
 /// and this node's own reachability.
@@ -35,9 +36,8 @@ final peersProvider = StreamProvider.autoDispose<pb.NetworkUpdate>((
 
 /// Announced names by peer id, for the Peers table's NAME column.
 ///
-/// Derived from the block-coverage and storage-registry feeds rather than its
-/// own RPC, at a 60 s cadence with storage probes skipped: watching this must
-/// not start the Sharding tab's 5 s crawl or dial every Eve.
+/// Derived from the shared block-coverage feed and the storage registry, with
+/// storage probes skipped: watching this must not dial every Eve.
 ///
 /// Coverage is read for this node's own model only, so a name shows just for
 /// peers serving that model or in the VPK registry; anyone else reads '—'.
@@ -49,8 +49,14 @@ final peerNamesProvider = StreamProvider.autoDispose<Map<String, String>>((
   if (conn != RpcConnection.connected) {
     return const Stream.empty();
   }
+  final coverageNames = StreamController<Map<String, String>>();
+  ref.onDispose(coverageNames.close);
+  ref.listen<AsyncValue<CoverageSnapshot>>(blockCoverageProvider, (_, next) {
+    final snap = next.valueOrNull;
+    if (snap != null) coverageNames.add(namesFromCoverage(snap.update));
+  }, fireImmediately: true);
   return mergePeerNameStreams(
-    client.blockCoverageStream(intervalSecs: 60).map(namesFromCoverage),
+    coverageNames.stream,
     client
         .storageDiscoveryStream(intervalSecs: 60, skipProbes: true)
         .map(namesFromStorage),

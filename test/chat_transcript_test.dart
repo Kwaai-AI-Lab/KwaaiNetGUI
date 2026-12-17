@@ -45,6 +45,11 @@ abstract class _FakeClient extends KwaaiRpcClient {
   /// The `messages` of each distributed send, in call order.
   final List<List<pb.ChatTurn>> sentConversations = [];
 
+  /// The `continueFinal` flag of each distributed send, in call order.
+  final List<bool> sentContinue = [];
+
+  /// Reported through `onFinish` when a stream ends cleanly, if set.
+  String? finishReason;
   /// The `conversationId` of each distributed send, in call order.
   final List<String?> sentConversationIds = [];
 
@@ -65,15 +70,28 @@ abstract class _FakeClient extends KwaaiRpcClient {
     required void Function(int? operationId) onOperationId,
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
+    void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
+    bool continueFinal = false,
     String? conversationId,
     void Function(pb.ConversationCache)? onCache,
   }) {
     sentConversations.add(messages);
+    sentContinue.add(continueFinal);
     sentConversationIds.add(conversationId);
     this.onCache = onCache;
     onOperationId(operationId);
-    return tokenStream(prompt);
+    final tokens = tokenStream(prompt);
+    final reason = finishReason;
+    if (reason == null || onFinish == null) return tokens;
+    return tokens.transform(
+      StreamTransformer.fromHandlers(
+        handleDone: (sink) {
+          onFinish(reason);
+          sink.close();
+        },
+      ),
+    );
   }
 
   @override
@@ -164,7 +182,9 @@ class _SlowClient extends _FakeClient {
     required void Function(int? operationId) onOperationId,
     void Function(Stream<pb.InferenceEvent>)? onEvents,
     void Function(Stream<SessionSlowNotice>)? onSlow,
+    void Function(String reason)? onFinish,
     List<pb.ChatTurn> messages = const [],
+    bool continueFinal = false,
     String? conversationId,
     void Function(pb.ConversationCache)? onCache,
   }) {
@@ -699,12 +719,18 @@ void main() {
     test('past the limit the window jumps to half of it', () {
       final prior = exchanges(15);
       final turns = conversationTurns(prior, 'next');
-      expect(turns, hasLength(2 * (defaultContextExchanges ~/ 2) + 1));
-      expect(render(turns).first, 'user:q10');
+      // The first exchange stays pinned ahead of the window.
+      expect(turns, hasLength(2 + 2 * (defaultContextExchanges ~/ 2) + 1));
+      expect(render(turns).take(3), ['user:q0', 'assistant:a0', 'user:q10']);
       expect(render(turns).last, 'user:next');
 
-      expect(render(conversationTurns(prior, 'next', exchanges: 1)),
-          ['user:q14', 'assistant:a14', 'user:next']);
+      expect(render(conversationTurns(prior, 'next', exchanges: 1)), [
+        'user:q0',
+        'assistant:a0',
+        'user:q14',
+        'assistant:a14',
+        'user:next',
+      ]);
       expect(render(conversationTurns(prior, 'next', exchanges: 0)),
           ['user:next']);
     });
@@ -737,9 +763,9 @@ void main() {
       turnAt(5); // jumps here
       final six = turnAt(6);
       final seven = turnAt(7);
-      expect(six.first, 'user:q3');
-      expect(seven.take(6), six.take(6));
-      expect(turnAt(8).first, 'user:q6'); // and again here
+      expect(six.take(3), ['user:q0', 'assistant:a0', 'user:q3']);
+      expect(seven.take(8), six.take(8));
+      expect(turnAt(8)[2], 'user:q6'); // and again here
     });
 
     test('a dropped exchange neither counts nor moves the start', () {
@@ -762,6 +788,20 @@ void main() {
       expect(more[start].text, 'q3');
     });
 
+    test('the divider goes where exchanges stop being sent', () {
+      final prior = exchanges(15);
+      final start = contextWindowStart(prior);
+      expect(contextDroppedAbove(prior, windowStart: start), start);
+      // Only the pinned exchange lies before the window: nothing dropped.
+      expect(contextDroppedAbove(prior, windowStart: 2), isNull);
+      expect(contextDroppedAbove(prior), isNull);
+      // No context at all: nothing pinned, no divider.
+      expect(
+        contextDroppedAbove(prior, windowStart: start, exchanges: 0),
+        isNull,
+      );
+    });
+
     test('a start past the transcript resets to the beginning', () {
       expect(contextWindowStart(exchanges(2), from: 40, exchanges: 4), 0);
     });
@@ -780,11 +820,18 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await notifier.send('q$i');
       }
-      List<String> firsts() => [
-            for (final c in client.sentConversations) render(c).first,
+      // The turn after the pinned first exchange: where the window starts.
+      List<String> starts() => [
+            for (final c in client.sentConversations)
+              render(c).length > 2 ? render(c)[2] : render(c).first,
           ];
       // Window of 2: jumps to leave 1 once 3 exchanges precede, then holds.
-      expect(firsts(), ['user:q0', 'user:q0', 'user:q0', 'user:q2', 'user:q2']);
+      expect(starts(), ['user:q0', 'user:q1', 'user:q1', 'user:q2', 'user:q2']);
+      expect(
+        client.sentConversations.skip(1).map((c) => render(c).first).toSet(),
+        {'user:q0'},
+        reason: 'the first exchange is always sent',
+      );
 
       notifier.newChat();
       await notifier.send('fresh');
@@ -985,7 +1032,7 @@ void main() {
         await notifier.send('q$i');
       }
       final a = container.read(activeConversationIdProvider)!;
-      expect(render(client.sentConversations.last).first, 'user:q2');
+      expect(render(client.sentConversations.last)[2], 'user:q2');
 
       notifier.newChat();
       await Future<void>.delayed(const Duration(milliseconds: 2));
@@ -993,7 +1040,7 @@ void main() {
       notifier.open(a);
       await notifier.send('q4');
       // Held at q2; recomputing from 0 would have jumped to q3.
-      expect(render(client.sentConversations.last).first, 'user:q2');
+      expect(render(client.sentConversations.last)[2], 'user:q2');
     });
 
     test('a stored window start is used when the conversation is reopened',
@@ -1022,7 +1069,7 @@ void main() {
       notifier.open('saved');
       await notifier.send('next');
       // From 0 it would jump to q2; the stored start holds at q1.
-      expect(render(client.sentConversations.last).first, 'user:q1');
+      expect(render(client.sentConversations.last)[2], 'user:q1');
       expect(
         container.read(chatHistoryProvider.notifier).byId('saved')!.windowStart,
         2,
@@ -1079,6 +1126,194 @@ void main() {
 
       expect(render(client.sentConversations[1]),
           ['system:Be brief.', 'user:second']);
+    });
+  });
+
+  group('continue', () {
+    List<String> render(List<pb.ChatTurn> turns) => [
+      for (final t in turns) '${t.role}:${t.content}',
+    ];
+
+    ProviderContainer containerFor(KwaaiRpcClient client) {
+      final container = ProviderContainer(
+        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test('a reply cut off at the token limit continues in place', () async {
+      final client = _StubClient(const ['Once upon']);
+      client.finishReason = 'length';
+      final container = containerFor(client);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+
+      await notifier.send('story');
+      expect(
+        canContinue(container.read(chatTranscriptProvider(ChatPath.shardRun))),
+        isTrue,
+      );
+
+      client.finishReason = 'stop';
+      await notifier.continueLast();
+
+      final msgs = container.read(chatTranscriptProvider(ChatPath.shardRun));
+      expect(msgs, hasLength(2), reason: 'no new turn is added');
+      expect(msgs.last.text, 'Once uponOnce upon');
+      expect(msgs.last.finishReason, 'stop');
+      expect(client.sentContinue, [false, true]);
+      expect(render(client.sentConversations[1]), [
+        'user:story',
+        'assistant:Once upon',
+      ]);
+      expect(canContinue(msgs), isFalse, reason: 'it ended on its own');
+    });
+
+    test('a finished reply does not continue', () async {
+      final client = _StubClient(const ['Done.']);
+      client.finishReason = 'stop';
+      final container = containerFor(client);
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+
+      await notifier.send('q');
+      await notifier.continueLast();
+
+      expect(client.sentContinue, [false]);
+    });
+
+    test(
+      'a stopped reply continues; a stop before any text does not',
+      () async {
+        final controller = StreamController<String>();
+        final container = containerFor(_ControlledClient(controller.stream));
+        final notifier = container.read(
+          chatTranscriptProvider(ChatPath.shardRun).notifier,
+        );
+
+        unawaited(notifier.send('q'));
+        await Future<void>.delayed(Duration.zero);
+        notifier.cancel();
+        expect(
+          canContinue(
+            container.read(chatTranscriptProvider(ChatPath.shardRun)),
+          ),
+          isFalse,
+          reason: 'nothing to continue yet',
+        );
+
+        final client = _CancellingClient();
+        final container2 = containerFor(client);
+        final notifier2 = container2.read(
+          chatTranscriptProvider(ChatPath.shardRun).notifier,
+        );
+        unawaited(notifier2.send('q'));
+        await Future<void>.delayed(Duration.zero);
+        notifier2.cancel();
+        final last = container2
+            .read(chatTranscriptProvider(ChatPath.shardRun))
+            .last;
+        expect(last.finishReason, ChatMessage.stopped);
+        expect(
+          canContinue(
+            container2.read(chatTranscriptProvider(ChatPath.shardRun)),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test('a failed continue keeps the reply and reports on the side',
+        () async {
+      final client = _StubClient(const ['q0 answer']);
+      final container = containerFor(client);
+      container.read(contextExchangesProvider.notifier).state = 4;
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+      client.finishReason = 'length';
+      await notifier.send('q0');
+
+      // The daemon refuses, after streaming a little.
+      final failing = _ThrowingClient()..finishReason = 'stop';
+      container.updateOverrides([
+        kwaaiRpcClientProvider.overrideWithValue(failing),
+      ]);
+      await notifier.continueLast();
+
+      final msgs = container.read(chatTranscriptProvider(ChatPath.shardRun));
+      final reply = msgs.last;
+      expect(reply.text, 'q0 answer', reason: 'the failed tail is dropped');
+      expect(reply.finishReason, 'length');
+      expect(reply.error, isNull);
+      expect(reply.continueError, isNotNull);
+      expect(reply.toJson().containsKey('continueError'), isFalse);
+      expect(canContinue(msgs), isTrue, reason: 'it can be tried again');
+
+      // Still sent as context — and still the pinned first exchange.
+      container.updateOverrides([
+        kwaaiRpcClientProvider.overrideWithValue(client),
+      ]);
+      client.finishReason = 'stop';
+      await notifier.send('q1');
+      expect(render(client.sentConversations.last), [
+        'user:q0',
+        'assistant:q0 answer',
+        'user:q1',
+      ]);
+      expect(
+        container
+            .read(chatTranscriptProvider(ChatPath.shardRun))
+            .every((m) => m.continueError == null),
+        isTrue,
+        reason: 'a new turn clears it',
+      );
+    });
+
+    test('a blank partial does not continue', () {
+      final msgs = [
+        ChatMessage(role: 'user', text: 'q'),
+        ChatMessage(role: 'assistant', text: ' \n', finishReason: 'length'),
+      ];
+      expect(canContinue(msgs), isFalse);
+    });
+
+    test('a continue later on sends the same window and pin as its turn',
+        () async {
+      final client = _StubClient(const ['a']);
+      final container = containerFor(client);
+      container.read(contextExchangesProvider.notifier).state = 2;
+      final notifier = container.read(
+        chatTranscriptProvider(ChatPath.shardRun).notifier,
+      );
+      client.finishReason = 'stop';
+      for (var i = 0; i < 4; i++) {
+        await notifier.send('q$i');
+      }
+      client.finishReason = 'length';
+      await notifier.send('q4');
+      final turn = render(client.sentConversations.last);
+
+      await notifier.continueLast();
+      final cont = render(client.sentConversations.last);
+      expect(client.sentContinue.last, isTrue);
+      expect(cont, [...turn, 'assistant:a']);
+      expect(cont.first, 'user:q0', reason: 'the first exchange stays pinned');
+      expect(turn, isNot(contains('user:q1')), reason: 'the window moved on');
+    });
+
+    test('the reason survives a save and reload', () {
+      final m = ChatMessage(
+        role: 'assistant',
+        text: 'part',
+        finishReason: 'length',
+      );
+      final back = ChatMessage.fromJson(m.toJson());
+      expect(back.finishReason, 'length');
+      expect(back.continuable, isTrue);
     });
   });
 }

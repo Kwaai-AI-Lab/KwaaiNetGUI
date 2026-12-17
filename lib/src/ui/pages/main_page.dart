@@ -9,8 +9,10 @@ import '../../chat/chat_state.dart';
 import '../../chat/conversation_cache_state.dart';
 import '../../chat/generated/kwaai.pb.dart' as pb;
 import '../../chat/kwaai_rpc_client.dart';
+import '../../daemon/block_coverage_state.dart';
 import '../../daemon/daemon_controller.dart';
 import '../../daemon/daemon_state.dart';
+import '../../daemon/features_state.dart';
 import '../../settings.dart';
 import '../../tray/tray.dart';
 import '../../update/release_checker.dart';
@@ -624,13 +626,25 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
     super.dispose();
   }
 
+  /// Sends the typed message; with nothing typed, continues a reply the
+  /// token limit or Stop cut off.
   void _send() {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
-    _controller.clear();
-    ref.read(chatTranscriptProvider(widget.path).notifier).send(text);
+    final notifier = ref.read(chatTranscriptProvider(widget.path).notifier);
+    if (text.isNotEmpty) {
+      _controller.clear();
+      notifier.send(text);
+    } else if (_continues) {
+      notifier.continueLast();
+    } else {
+      return;
+    }
     _focusNode.requestFocus();
   }
+
+  bool get _continues =>
+      widget.path == ChatPath.shardRun &&
+      canContinue(ref.read(chatTranscriptProvider(widget.path)));
 
   void _stop() {
     // Asks the daemon to abort generation, not just this client's
@@ -649,10 +663,24 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
   Widget build(BuildContext context) {
     final conn = ref.watch(kwaaiRpcConnectionProvider).valueOrNull;
     final streaming = ref.watch(chatStreamingProvider(widget.path));
-    final canSend = conn == RpcConnection.connected && !streaming;
-    final hasTranscript = ref
-        .watch(chatTranscriptProvider(widget.path))
-        .isNotEmpty;
+    final connected = conn == RpcConnection.connected;
+    // Only the mesh path depends on block coverage; local chat runs alone.
+    final readiness = connected && widget.path == ChatPath.shardRun
+        ? ref.watch(inferenceReadinessProvider)
+        : InferenceReadiness.unknown;
+    final blocked = readiness.level == ReadinessLevel.blocked;
+    final canSend = connected && !streaming && !blocked;
+    final kwaai = context.kwaai;
+    final sendColor = switch (readiness.level) {
+      ReadinessLevel.unknown => null,
+      ReadinessLevel.ready => kwaai.semanticSuccess,
+      ReadinessLevel.fragile => kwaai.semanticWarning,
+      ReadinessLevel.blocked => kwaai.semanticError,
+    };
+    final transcript = ref.watch(chatTranscriptProvider(widget.path));
+    final hasTranscript = transcript.isNotEmpty;
+    final continues =
+        widget.path == ChatPath.shardRun && canContinue(transcript);
     final onSurface = Theme.of(context).colorScheme.onSurface;
 
     // First time the input becomes usable, claim focus so the user
@@ -680,6 +708,11 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
         });
       }
     });
+
+    // The node's own shard.max_tokens, only when set: it caps every reply.
+    final maxTokens = widget.path == ChatPath.shardRun
+        ? ref.watch(chatConfigProvider).valueOrNull?.maxTokens
+        : null;
 
     final composerRow = Row(
       // `end` would sit this row's 32px New Chat button flush on the
@@ -726,31 +759,66 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
             // Non-null only while streaming, which is what swaps the
             // send button over to stop.
             onStop: streaming ? _stop : null,
-            hintText: 'Message kwaainet…',
+            // The hint shows only on an empty composer, which is
+            // exactly when Send continues a cut-off reply.
+            hintText: blocked
+                ? readiness.describe()
+                : continues
+                ? 'Send to continue the reply, or type a new message…'
+                : 'Message kwaainet…',
+            sendColor: sendColor,
+            continues: continues,
+            sendTooltip: sendColor == null
+                ? null
+                : '${readiness.describe()}\n'
+                      'Enter to send, Shift+Enter for newline',
           ),
         ),
       ],
     );
 
+    final bar = Padding(
+      // Symmetric vertically: an asymmetric inset (more below than
+      // above) makes the pill hang low in its band. The composer's
+      // own _kButtonInset already spaces the controls inside the
+      // pill, so this only needs to separate the pill from the
+      // transcript above and the window edge below.
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: widget.path == ChatPath.shardRun
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _CacheExpiryHint(focusNode: _focusNode),
+                composerRow,
+              ],
+            )
+          : composerRow,
+    );
+
     return SafeArea(
       top: false,
-      child: Padding(
-        // Symmetric vertically: an asymmetric inset (more below than
-        // above) makes the pill hang low in its band. The composer's
-        // own _kButtonInset already spaces the controls inside the
-        // pill, so this only needs to separate the pill from the
-        // transcript above and the window edge below.
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: widget.path == ChatPath.shardRun
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _CacheExpiryHint(focusNode: _focusNode),
-                  composerRow,
-                ],
-              )
-            : composerRow,
+      // The label sits in the bar's top padding, so the bar keeps its height
+      // and the transcript above it doesn't move.
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          bar,
+          if (maxTokens != null)
+            Positioned(
+              // Above the bar's edge, for air between label and composer.
+              top: -2,
+              right: 16 + 12,
+              child: Text(
+                'Max $maxTokens response tokens',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontSize: 10,
+                  height: 1.1,
+                  color: onSurface.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -876,6 +944,16 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
       );
     }
 
+    final droppedAbove = widget.path == ChatPath.shardRun
+        ? contextDroppedAbove(
+            messages,
+            windowStart: ref
+                .read(chatTranscriptProvider(widget.path).notifier)
+                .windowStart,
+            exchanges: ref.watch(contextExchangesProvider),
+          )
+        : null;
+
     return ListView.builder(
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -885,7 +963,7 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
         final isUser = msg.role == 'user';
         final accent = context.kwaai.accentPrimary;
         final scheme = Theme.of(context).colorScheme;
-        return Padding(
+        final bubble = Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             mainAxisAlignment: isUser
@@ -942,6 +1020,14 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
                                 // rather than dropping to a row below.
                                 trailing: msg.streaming
                                     ? _StreamingDots(color: scheme.onSurface)
+                                    // Cut off or stopped: still dots say
+                                    // there is more, and Send fetches it.
+                                    : widget.path == ChatPath.shardRun &&
+                                          msg.continuable
+                                    ? _StreamingDots(
+                                        color: scheme.onSurface,
+                                        animate: false,
+                                      )
                                     // Text plus an error means the stream
                                     // died part-way: mark where it stopped
                                     // so a truncated answer can't be
@@ -963,7 +1049,44 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
             ],
           ),
         );
+        if (i != droppedAbove) return bubble;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [const _ContextDroppedDivider(), bubble],
+        );
       },
+    );
+  }
+}
+
+/// Marks where the context window starts: the exchanges above it, bar the
+/// first, are no longer sent to the model.
+class _ContextDroppedDivider extends StatelessWidget {
+  const _ContextDroppedDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final dim = Theme.of(
+      context,
+    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7);
+    final line = Expanded(child: Divider(color: dim.withValues(alpha: 0.3)));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          line,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              'Earlier messages are no longer sent, except the first',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: dim, fontSize: 11),
+            ),
+          ),
+          line,
+        ],
+      ),
     );
   }
 }
@@ -1137,7 +1260,7 @@ class _ChatErrorBarState extends ConsumerState<_ChatErrorBar> {
     final messages = ref.watch(chatTranscriptProvider(widget.path));
     ChatError? latest;
     for (final m in messages) {
-      if (m.error != null) latest = m.error;
+      if ((m.error ?? m.continueError) case final e?) latest = e;
     }
     if (latest == null || identical(latest, _dismissed)) {
       return const SizedBox.shrink();
@@ -1298,52 +1421,82 @@ class _TruncationSplat extends StatelessWidget {
 /// Each dot fades in on its own 1/3 of the cycle so the user can see
 /// the stream is still alive even when the model pauses between tokens.
 class _StreamingDots extends StatefulWidget {
-  const _StreamingDots({required this.color});
+  const _StreamingDots({required this.color, this.animate = true});
 
   final Color color;
+
+  /// False draws the dots still, at a fixed opacity.
+  final bool animate;
 
   @override
   State<_StreamingDots> createState() => _StreamingDotsState();
 }
 
 class _StreamingDotsState extends State<_StreamingDots>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  )..repeat();
+    with TickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_StreamingDots old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  /// A ticker only while animating: still dots cost no frames.
+  void _sync() {
+    if (widget.animate && _controller == null) {
+      _controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1200),
+      )..repeat();
+    } else if (!widget.animate && _controller != null) {
+      _controller!.dispose();
+      _controller = null;
+    }
+  }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
+  Widget _row(double? t) => Padding(
+    padding: const EdgeInsets.only(left: 2),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [_dot(t, 0.0), _dot(t, 1 / 3), _dot(t, 2 / 3)],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final c = _controller;
+    if (c == null) return _row(null);
     return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final t = _controller.value;
-        return Padding(
-          padding: const EdgeInsets.only(left: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [_dot(t, 0.0), _dot(t, 1 / 3), _dot(t, 2 / 3)],
-          ),
-        );
-      },
+      animation: c,
+      builder: (context, _) => _row(c.value),
     );
   }
 
-  Widget _dot(double t, double phase) {
+  /// [t] null: still, at a mid opacity.
+  Widget _dot(double? t, double phase) {
     // Triangle wave offset by `phase`: ramps 0→1 over the first half
     // of each dot's slot, then back to 0. Keeps min opacity above zero
     // so the dots remain visible (just dim) at their trough.
-    final local = ((t - phase) % 1.0 + 1.0) % 1.0;
-    final ramp = local < 0.5 ? local * 2 : (1 - local) * 2;
-    final opacity = 0.25 + 0.75 * ramp;
+    var opacity = 0.6;
+    if (t != null) {
+      final local = ((t - phase) % 1.0 + 1.0) % 1.0;
+      final ramp = local < 0.5 ? local * 2 : (1 - local) * 2;
+      opacity = 0.25 + 0.75 * ramp;
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 1),
       child: Container(

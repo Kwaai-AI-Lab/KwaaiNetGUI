@@ -204,7 +204,9 @@ class SessionClient {
   /// asking for when something is going to display it.
   ///
   /// [messages] is the whole conversation ending on [prompt]; a daemon that
-  /// predates it answers [prompt] alone.
+  /// predates it answers [prompt] alone. With [continueFinal] it ends on a
+  /// partial assistant reply instead, and the tokens continue that reply.
+  /// [onFinish] gets the daemon's finish reason ("stop", "length").
   ///
   /// [conversationId] keys the daemon's KV cache across turns; [onCache]
   /// receives its ConversationCache reports for this run.
@@ -213,6 +215,8 @@ class SessionClient {
     String role = 'user',
     bool events = false,
     Iterable<pb.ChatTurn> messages = const [],
+    bool continueFinal = false,
+    void Function(String reason)? onFinish,
     String? conversationId,
     void Function(pb.ConversationCache)? onCache,
   }) => _openOp(
@@ -221,7 +225,8 @@ class SessionClient {
         ..role = role
         ..content = prompt
         ..events = events
-        ..messages.addAll(messages);
+        ..messages.addAll(messages)
+        ..continueFinal = continueFinal;
       if (conversationId != null) req.conversationId = conversationId;
       return pb.ClientFrame()
         ..id = Int64(id)
@@ -229,6 +234,7 @@ class SessionClient {
     },
     withEvents: events,
     onCache: onCache,
+    onFinish: onFinish,
   );
 
   /// `kwaainet generate <PROMPT>` — single-node local inference. Used
@@ -268,10 +274,12 @@ class SessionClient {
     return reply;
   }
 
-  /// Live block-coverage feed. The daemon pushes a fresh update every
-  /// [intervalSecs] until the operation is [cancel]led (or the session
-  /// ends). The returned operation's id is what [cancel] needs.
-  BlockCoverageOperation blockCoverageSubscribe({int intervalSecs = 5}) {
+  /// Live block-coverage feed. The daemon re-reads the DHT every
+  /// [intervalSecs] (its own default when null) and pushes an update
+  /// whenever coverage changes, plus a heartbeat, until the operation is
+  /// [cancel]led (or the session ends). The returned operation's id is what
+  /// [cancel] needs.
+  BlockCoverageOperation blockCoverageSubscribe({int? intervalSecs}) {
     ensureOpen();
     if (_closed || _outbound == null) {
       return BlockCoverageOperation(
@@ -290,9 +298,10 @@ class SessionClient {
     _outbound!.add(
       pb.ClientFrame()
         ..id = Int64(id)
-        ..blockCoverage = (pb.BlockCoverageRequest()
-          ..subscribe = true
-          ..intervalSecs = intervalSecs),
+        ..blockCoverage = pb.BlockCoverageRequest(
+          subscribe: true,
+          intervalSecs: intervalSecs,
+        ),
     );
     // No silence watchdog here: a subscription is legitimately quiet
     // while the daemon's p2p layer is still coming up, and session-end
@@ -798,6 +807,7 @@ class SessionClient {
   Stream<String> _tokensFromFrames(
     Stream<pb.ServerFrame> frames, {
     void Function(SessionSlowNotice)? onSlow,
+    void Function(String reason)? onFinish,
     void Function(pb.ConversationCache)? onCache,
   }) {
     return watchdogged<pb.ServerFrame, String>(
@@ -809,6 +819,7 @@ class SessionClient {
         }
         if (f.whichBody() != pb.ServerFrame_Body.token) return null;
         final t = f.token;
+        if (t.done && t.hasFinishReason()) onFinish?.call(t.finishReason);
         return t.text.isEmpty ? null : t.text;
       },
       // Any frame proves the daemon is alive, but only a token is the
@@ -829,6 +840,7 @@ class SessionClient {
   SessionOperation _openOp(
     pb.ClientFrame Function(int id) build, {
     bool withEvents = false,
+    void Function(String reason)? onFinish,
     void Function(pb.ConversationCache)? onCache,
   }) {
     ensureOpen();
@@ -867,6 +879,7 @@ class SessionClient {
         tokens: _tokensFromFrames(
           controller.stream,
           onSlow: emitSlow,
+          onFinish: onFinish,
           onCache: onCache,
         ).transform(_closeOnDone(slow)),
         events: const Stream<pb.InferenceEvent>.empty(),
@@ -925,6 +938,7 @@ class SessionClient {
       tokens: _tokensFromFrames(
         frames.stream,
         onSlow: emitSlow,
+        onFinish: onFinish,
         onCache: onCache,
       ).transform(_closeOnDone(slow)),
       events: events.stream,
