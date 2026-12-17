@@ -80,6 +80,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(settings.voiceAutoSend, isNull, reason: 'fixed on while it applies');
+    final on = tester.widget<Switch>(find.byType(Switch).at(3));
+    final fixed = tester.widget<Switch>(find.byType(Switch).at(4));
+    expect(fixed.value, isTrue);
+    expect(fixed.onChanged, isNull);
+    expect(
+      fixed.activeTrackColor,
+      isNot(on.activeTrackColor),
+      reason: 'a disabled switch does not look live',
+    );
     expect(
       find.textContaining('Use headphones'),
       Platform.isMacOS ? findsNothing : findsOneWidget,

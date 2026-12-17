@@ -1008,7 +1008,8 @@ class _SwitchRow extends StatelessWidget {
             SizedBox(
               height: 32,
               child: Opacity(
-                opacity: isSet ? 1 : 0.45,
+                // Disabled is already muted; fading it twice would lose it.
+                opacity: isSet || !enabled ? 1 : 0.45,
                 child: Transform.scale(
                   scale: 0.67,
                   child: Switch(
@@ -1016,7 +1017,9 @@ class _SwitchRow extends StatelessWidget {
                     onChanged: enabled ? onChanged : null,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     activeThumbColor: Colors.white,
-                    activeTrackColor: activeFill,
+                    activeTrackColor: enabled
+                        ? activeFill
+                        : cs.onSurface.withValues(alpha: 0.12),
                   ),
                 ),
               ),
