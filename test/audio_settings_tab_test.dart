@@ -51,7 +51,7 @@ void main() {
     await pump(tester);
     expect(tester.takeException(), isNull);
     expect(find.text('Reading voice'), findsOneWidget);
-    expect(find.text('default'), findsNWidgets(3));
+    expect(find.text('default'), findsNWidgets(5));
     expect(settings.voiceTtsEnabled, isNull);
 
     await tester.tap(find.text('Enable Text-to-Speech'));

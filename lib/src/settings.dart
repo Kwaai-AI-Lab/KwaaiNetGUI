@@ -70,6 +70,7 @@ class Settings {
   static const _voiceAutoSendKey = 'voice.autoSend';
   static const _voiceTtsEnabledKey = 'voice.ttsEnabled';
   static const _voiceSttEnabledKey = 'voice.sttEnabled';
+  static const _voicePreloadKey = 'voice.preload';
   static const _voiceMicRearmKey = 'voice.micRearm';
 
   final SharedPreferences _prefs;
@@ -172,6 +173,10 @@ class Settings {
   bool? get voiceTtsEnabled => _prefs.getBool(_voiceTtsEnabledKey);
   bool? get voiceSttEnabled => _prefs.getBool(_voiceSttEnabledKey);
 
+  /// Load the voice when a message is sent, not when its reply starts.
+  /// Null = unset (on).
+  bool? get voicePreload => _prefs.getBool(_voicePreloadKey);
+
   /// Null = unset ([MicRearm.never]).
   MicRearm? get voiceMicRearm =>
       MicRearm.values.asNameMap()[_prefs.getString(_voiceMicRearmKey)];
@@ -183,6 +188,8 @@ class Settings {
   Future<void> setVoiceAutoSend(bool? v) => _setBool(_voiceAutoSendKey, v);
   Future<void> setVoiceTtsEnabled(bool? v) => _setBool(_voiceTtsEnabledKey, v);
   Future<void> setVoiceSttEnabled(bool? v) => _setBool(_voiceSttEnabledKey, v);
+
+  Future<void> setVoicePreload(bool? v) => _setBool(_voicePreloadKey, v);
 
   Future<void> setVoiceMicRearm(MicRearm? v) async {
     if (v == null) {
@@ -329,6 +336,7 @@ final voiceAutoReadProvider = StateProvider<bool>((_) => false);
 final voiceAutoSendProvider = StateProvider<bool?>((_) => null);
 final voiceTtsEnabledProvider = StateProvider<bool?>((_) => null);
 final voiceSttEnabledProvider = StateProvider<bool?>((_) => null);
+final voicePreloadProvider = StateProvider<bool?>((_) => null);
 final voiceMicRearmProvider = StateProvider<MicRearm?>((_) => null);
 
 /// The same two with their default applied.

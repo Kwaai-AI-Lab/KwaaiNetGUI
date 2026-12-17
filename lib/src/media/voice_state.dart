@@ -119,6 +119,9 @@ class VoiceController extends Notifier<VoiceState> {
   ChatMessage? _autoMsg;
   int _autoSent = 0;
 
+  // A reply with no text yet, while the voice is not to load before it has.
+  ChatMessage? _awaitingText;
+
   @override
   VoiceState build() {
     ref.listen(chatTranscriptProvider(ChatPath.shardRun), (_, next) {
@@ -409,7 +412,12 @@ class VoiceController extends Notifier<VoiceState> {
     state = state.copyWith(speaking: () => m);
     final SpeechSink p;
     try {
-      p = await startSpeech(_client, voice: await _ttsVoice());
+      final config = await ConfigFile.loadVoice();
+      p = await startSpeech(
+        _client,
+        voice: config.ttsVoice ?? defaultTtsVoice.id,
+        quickStart: config.quickStart ?? false,
+      );
     } catch (e) {
       _speakPending = false;
       _noAuto[m] = true;
@@ -484,13 +492,22 @@ class VoiceController extends Notifier<VoiceState> {
     }
     if (identical(_resume, last)) return;
     if (!identical(last, followed)) {
-      final start =
-          !last.streaming ||
+      // Opening speech is what loads the voice.
+      if (last.streaming &&
+          last.text.isEmpty &&
+          !(ref.read(voicePreloadProvider) ?? true)) {
+        _awaitingText = last;
+        return;
+      }
+      final awaited = identical(_awaitingText, last);
+      _awaitingText = null;
+      final skip =
+          (!last.streaming && !awaited) ||
           !_autoRead ||
           _noAuto[last] == true ||
           _speakPending ||
           _micBlocksSpeech;
-      if (!start) unawaited(_followNew(last));
+      if (!skip) unawaited(_followNew(last));
       return;
     }
     _pushAuto();
@@ -560,7 +577,11 @@ class VoiceUnavailable implements Exception {
 
 /// Starts speech for one reply; tests swap in a fake.
 @visibleForTesting
-Future<SpeechSink> Function(KwaaiRpcClient client, {String? voice})
+Future<SpeechSink> Function(
+  KwaaiRpcClient client, {
+  String? voice,
+  bool? quickStart,
+})
 startSpeech = SpeechPlayback.start;
 
 /// Opens the microphone; tests swap in a fake.

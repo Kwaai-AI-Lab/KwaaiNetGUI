@@ -311,11 +311,21 @@ class ChatConfig {
 /// The `media:` keys the GUI edits. The speech worker reads them only when
 /// it starts, so the GUI also sends the voice with each request.
 class VoiceConfig {
-  const VoiceConfig({this.ttsVoice});
+  const VoiceConfig({this.ttsVoice, this.quickStart, this.idleUnloadSecs});
 
   /// `media.tts.voice`. Null = the daemon's default.
   final String? ttsVoice;
+
+  /// `media.tts.quick_start`: speak a reply's opening words before its first
+  /// sentence is complete. Null = unset (off).
+  final bool? quickStart;
+
+  /// `media.idle_unload_secs`. Null = [defaultIdleUnloadSecs].
+  final int? idleUnloadSecs;
 }
+
+/// How long the daemon keeps unused speech models loaded by default.
+const defaultIdleUnloadSecs = 600;
 
 class ConfigFile {
   ConfigFile._();
@@ -532,20 +542,39 @@ class ConfigFile {
     final media = doc['media'];
     final tts = media is YamlMap ? media['tts'] : null;
     final voice = tts is YamlMap ? tts['voice'] : null;
+    final quick = tts is YamlMap ? tts['quick_start'] : null;
+    final idle = media is YamlMap ? media['idle_unload_secs'] : null;
     return VoiceConfig(
       ttsVoice: voice is String && voice.isNotEmpty ? voice : null,
+      quickStart: quick is bool ? quick : null,
+      idleUnloadSecs: idle is int ? idle : null,
     );
   }
 
-  /// Save the voice keys straight away, touching nothing else.
-  static Future<void> saveVoice(VoiceConfig voice) async {
-    _edit((editor) => applyVoice(editor, voice));
+  /// Save one voice key straight away, touching nothing else. Null removes it.
+  static Future<void> saveTtsVoice(String? voice) async {
+    _edit((editor) => applyTtsVoice(editor, voice));
+  }
+
+  static Future<void> saveTtsQuickStart(bool? on) async {
+    _edit((editor) => applyTtsQuickStart(editor, on));
+  }
+
+  static Future<void> saveIdleUnloadSecs(int? secs) async {
+    _edit((editor) => applyIdleUnloadSecs(editor, secs));
   }
 
   @visibleForTesting
-  static void applyVoice(YamlEditor editor, VoiceConfig voice) {
-    _setOrRemove(editor, ['media', 'tts', 'voice'], voice.ttsVoice);
-  }
+  static void applyTtsVoice(YamlEditor editor, String? voice) =>
+      _setOrRemove(editor, ['media', 'tts', 'voice'], voice);
+
+  @visibleForTesting
+  static void applyTtsQuickStart(YamlEditor editor, bool? on) =>
+      _setOrRemove(editor, ['media', 'tts', 'quick_start'], on);
+
+  @visibleForTesting
+  static void applyIdleUnloadSecs(YamlEditor editor, int? secs) =>
+      _setOrRemove(editor, ['media', 'idle_unload_secs'], secs);
 
   /// Read config.yaml, let [change] edit it, and write it back.
   static void _edit(void Function(YamlEditor) change) {

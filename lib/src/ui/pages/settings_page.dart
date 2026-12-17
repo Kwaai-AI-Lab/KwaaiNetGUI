@@ -277,7 +277,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const SizedBox.shrink(),
                     ChatSettingsTab(settings: widget.settings),
                     AudioSettingsTab(settings: widget.settings),
-                    const _ContributeTab(),
+                    const ContributeTab(),
                     const _NetworkTab(),
                     const _AppearanceTab(),
                     _ExperimentalTab(settings: widget.settings),
@@ -872,6 +872,22 @@ class _KeepInTrayToggleState extends State<_KeepInTrayToggle> {
   }
 }
 
+/// The height every settings row keeps, whatever its controls show.
+const double _kSettingRowHeight = 40;
+
+/// A settings row of [_kSettingRowHeight]; only a wrapped label is taller.
+class _RowBox extends StatelessWidget {
+  const _RowBox({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: _kSettingRowHeight),
+    child: child,
+  );
+}
+
 /// Compact choice row — label on the left, a [KwaaiDropdown] on the right.
 /// What [_SwitchRow] is to a bool, this is to a setting with three states.
 class ChoiceRow<T> extends StatelessWidget {
@@ -898,8 +914,7 @@ class ChoiceRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+    return _RowBox(
       child: Row(
         children: [
           Expanded(
@@ -910,7 +925,7 @@ class ChoiceRow<T> extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          if (onReset != null) _ResetButton(onReset!),
+          _ResetSlot(onReset: onReset),
           // The dropdown sizes itself to its widest label; cap it so a long
           // one cannot push the row's label into an ellipsis.
           ConstrainedBox(
@@ -972,8 +987,7 @@ class _SwitchRow extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: enabled ? () => onChanged(!value) : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
+      child: _RowBox(
         child: Row(
           children: [
             Expanded(
@@ -984,12 +998,13 @@ class _SwitchRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            if (!isSet) _DefaultTag(enabled: enabled),
-            if (isSet && onReset != null && enabled) _ResetButton(onReset!),
-            // Wrap the scaled Switch in a SizedBox so it occupies the
-            // shrunken layout height — matching the radio rows' ~32px
-            // height so consecutive switch rows pack at the same
-            // vertical rhythm as radio rows.
+            _ResetSlot(
+              width: 48,
+              onReset: isSet && enabled ? onReset : null,
+              child: isSet ? null : _DefaultTag(enabled: enabled),
+            ),
+            // The scaled Switch keeps its full layout height; shrink it to
+            // fit the row.
             SizedBox(
               height: 32,
               child: Opacity(
@@ -1031,19 +1046,39 @@ class _DefaultTag extends StatelessWidget {
   }
 }
 
-/// Clears a set config key, so the daemon's default applies again.
-class _ResetButton extends StatelessWidget {
-  const _ResetButton(this.onReset);
+/// Space beside a control for the button that clears its config key, or for
+/// [child] while there is nothing to clear. Takes the same room either way,
+/// so setting a value moves nothing.
+class _ResetSlot extends StatelessWidget {
+  const _ResetSlot({this.onReset, this.child, this.width = _size});
 
-  final VoidCallback onReset;
+  static const double _size = 28;
+
+  final VoidCallback? onReset;
+  final Widget? child;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: 'Use the default',
-      icon: const Icon(Icons.undo, size: 16),
-      onPressed: onReset,
-      visualDensity: VisualDensity.compact,
+    return SizedBox(
+      width: width,
+      height: _size,
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: onReset == null
+            ? FittedBox(fit: BoxFit.scaleDown, child: child)
+            : IconButton(
+                tooltip: 'Use the default',
+                icon: const Icon(Icons.undo, size: 16),
+                onPressed: onReset,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(_size),
+                  minimumSize: Size.zero,
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+      ),
     );
   }
 }
@@ -1433,8 +1468,9 @@ const List<String> _knownModels = [
 /// arbitrary HuggingFace model id.
 const String _otherModelSentinel = '__other__';
 
-class _ContributeTab extends ConsumerWidget {
-  const _ContributeTab();
+@visibleForTesting
+class ContributeTab extends ConsumerWidget {
+  const ContributeTab({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2102,6 +2138,7 @@ class _ShardingSection extends ConsumerWidget {
     final on = draft.shardingEnabledEffective;
     final pinned = draft.startBlock != null && !draft.startBlockAuto;
     final autoAt = draft.startBlockAuto ? draft.startBlock : null;
+    final rebalances = on && draft.autoRebalanceEffective && !pinned;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2159,11 +2196,10 @@ class _ShardingSection extends ConsumerWidget {
           onChanged: (v) => v == null
               ? notifier.clearStartBlock(onDisk)
               : notifier.setStartBlock(v),
-        ),
-        _Help(
-          'Empty lets the node pick a gap in the model to fill. A number '
-          'pins the range it serves, and the rebalancer never moves a pinned '
-          'range.',
+          help:
+              'Empty lets the node pick a gap in the model to fill. A number '
+              'pins the range it serves, and the rebalancer never moves a '
+              'pinned range.',
         ),
         const SizedBox(height: 8),
         _SettingRow(
@@ -2205,30 +2241,27 @@ class _ShardingSection extends ConsumerWidget {
           onChanged: notifier.setAutoRebalance,
           onReset: () => notifier.setAutoRebalance(null),
         ),
-        if (pinned)
-          _Help('Not for a pinned first block: the rebalancer leaves it.'),
-        if (draft.autoRebalanceEffective && !pinned) ...[
-          _NumberSetting(
-            label: 'Check coverage every (seconds)',
-            initial: draft.rebalanceIntervalSecs,
-            hint: '$defaultRebalanceIntervalSecs',
-            min: 30,
-            max: 86400,
-            enabled: on,
-            onChanged: notifier.setRebalanceIntervalSecs,
-          ),
-          const SizedBox(height: 8),
-          _NumberSetting(
-            label: 'Other nodes that must cover my blocks before I move',
-            initial: draft.rebalanceMinRedundancy,
-            hint: '$defaultRebalanceMinRedundancy',
-            min: 1,
-            max: 32,
-            enabled: on,
-            onChanged: notifier.setRebalanceMinRedundancy,
-          ),
-          const SizedBox(height: 4),
-        ],
+        const _Help('Does not apply to a pinned first block.'),
+        _NumberSetting(
+          label: 'Check coverage every (seconds)',
+          initial: draft.rebalanceIntervalSecs,
+          hint: '$defaultRebalanceIntervalSecs',
+          min: 30,
+          max: 86400,
+          enabled: rebalances,
+          onChanged: notifier.setRebalanceIntervalSecs,
+          help: 'How often this node looks for a gap to move to.',
+        ),
+        _NumberSetting(
+          label: 'Other nodes that must cover my blocks before I move',
+          initial: draft.rebalanceMinRedundancy,
+          hint: '$defaultRebalanceMinRedundancy',
+          min: 1,
+          max: 32,
+          enabled: rebalances,
+          onChanged: notifier.setRebalanceMinRedundancy,
+          help: 'So that moving does not open a gap here.',
+        ),
         _SwitchRow(
           label: 'Pass other nodes\' forward-chain steps onward',
           value: draft.forwardChainServeEffective,
@@ -3063,8 +3096,7 @@ class _SettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+    return _RowBox(
       child: Row(
         children: [
           Expanded(
@@ -3078,7 +3110,7 @@ class _SettingRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          if (onReset != null && enabled) _ResetButton(onReset!),
+          _ResetSlot(onReset: enabled ? onReset : null),
           child,
         ],
       ),
@@ -3086,29 +3118,44 @@ class _SettingRow extends StatelessWidget {
   }
 }
 
-/// Small explanatory text under a setting.
+/// Small explanatory text under a setting. When it changes with the setting,
+/// [others] lists what else it may say, and it keeps room for the longest.
 class _Help extends StatelessWidget {
-  const _Help(this.text);
+  const _Help(this.text, {this.others = const [], this.isError = false});
 
   final String text;
+  final Iterable<String> others;
+  final bool isError;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 8),
-      child: Text(
-        text,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+      child: Stack(
+        children: [
+          for (final other in others)
+            Visibility.maintain(
+              visible: false,
+              child: Text(other, style: theme.textTheme.bodySmall),
+            ),
+          Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: isError
+                  ? theme.colorScheme.error
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 /// A labelled whole-number field. Empty means the default shown as [hint];
-/// anything out of range shows an error and is not passed on.
+/// anything out of range shows an error in place of [help] and is not
+/// passed on.
 class _NumberSetting extends StatefulWidget {
   const _NumberSetting({
     super.key,
@@ -3117,6 +3164,7 @@ class _NumberSetting extends StatefulWidget {
     required this.min,
     required this.max,
     required this.onChanged,
+    required this.help,
     this.hint,
     this.enabled = true,
   });
@@ -3128,6 +3176,8 @@ class _NumberSetting extends StatefulWidget {
   final ValueChanged<int?> onChanged;
   final String? hint;
   final bool enabled;
+
+  final String help;
 
   @override
   State<_NumberSetting> createState() => _NumberSettingState();
@@ -3153,7 +3203,6 @@ class _NumberSettingState extends State<_NumberSetting> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3171,16 +3220,15 @@ class _NumberSettingState extends State<_NumberSetting> {
             ),
           ),
         ),
-        if (_error != null)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              _error!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-          ),
+        _Help(
+          _error ?? widget.help,
+          // Any bad value gives the longest error there is.
+          others: [
+            widget.help,
+            parseBoundedInt('x', min: widget.min, max: widget.max).error!,
+          ],
+          isError: _error != null,
+        ),
       ],
     );
   }
@@ -3403,10 +3451,9 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
                           forwardChainOriginate: chat.forwardChainOriginate,
                         ),
                       ),
-                    ),
-                    const _Help(
-                      'The longest an answer may run. Empty uses the '
-                      'node\'s default.',
+                      help:
+                          'The longest an answer may run. Empty uses the '
+                          'node\'s default.',
                     ),
                     _NumberSetting(
                       label: 'Earlier exchanges sent as context',
@@ -3419,11 +3466,10 @@ class _ChatSettingsTabState extends ConsumerState<ChatSettingsTab> {
                         ref.read(contextExchangesProvider.notifier).state =
                             v ?? defaultContextExchanges;
                       },
-                    ),
-                    const _Help(
-                      'Question-and-answer pairs resent with each message so '
-                      'the model can follow the conversation. 0 sends each '
-                      'message on its own.',
+                      help:
+                          'Question-and-answer pairs resent with each message '
+                          'so the model can follow the conversation. 0 sends '
+                          'each message on its own.',
                     ),
                     Text(
                       'System prompt',
@@ -3496,8 +3542,20 @@ class AudioSettingsTab extends ConsumerWidget {
 
   static const _rearmLabels = {
     MicRearm.never: 'Stays off',
-    MicRearm.afterReply: 'Turns back on after the reply',
+    MicRearm.afterReply: 'Back on after the reply',
     MicRearm.always: 'Always on (conversation)',
+  };
+
+  static final _rearmHelp = {
+    MicRearm.never: 'Press the microphone for each message.',
+    MicRearm.afterReply:
+        'Listens again once the reply has finished, including reading it '
+        'aloud.',
+    MicRearm.always:
+        'Press the microphone once and talk. Each message is sent when you '
+        'pause, and speaking interrupts the reply.'
+        '${micCancelsEcho ? '' : ' Use headphones: through speakers, the '
+                  'reply would interrupt itself.'}',
   };
 
   @override
@@ -3516,8 +3574,11 @@ class AudioSettingsTab extends ConsumerWidget {
     final setAutoSend = saver(settings.setVoiceAutoSend, voiceAutoSendProvider);
     final setRearm = saver(settings.setVoiceMicRearm, voiceMicRearmProvider);
 
+    final setPreload = saver(settings.setVoicePreload, voicePreloadProvider);
+
     final ttsOn = ref.watch(voiceTtsOnProvider);
     final sttOn = ref.watch(voiceSttOnProvider);
+    final preload = ref.watch(voicePreloadProvider);
     final autoSend = ref.watch(voiceAutoSendProvider);
     final rearm = ref.watch(voiceMicRearmProvider);
     final conversation = rearm == MicRearm.always;
@@ -3545,6 +3606,24 @@ class AudioSettingsTab extends ConsumerWidget {
                 const _Help(
                   'Each voice reads in its own language. A new voice '
                   'downloads the first time it reads.',
+                ),
+                _SwitchRow(
+                  label: 'Load the voice as soon as a message is sent',
+                  value: preload ?? true,
+                  isSet: preload != null,
+                  enabled: ttsOn,
+                  onChanged: setPreload,
+                  onReset: () => setPreload(null),
+                ),
+                const _Help(
+                  'While replies are read aloud, the voice loads as the model '
+                  'starts thinking. Off, it loads once the reply begins.',
+                ),
+                _QuickStartRow(enabled: ttsOn),
+                const _Help(
+                  'Speaks the first few words of a reply without waiting for '
+                  'a whole sentence. The opening may sound slightly less '
+                  'natural.',
                 ),
               ],
             ),
@@ -3590,17 +3669,21 @@ class AudioSettingsTab extends ConsumerWidget {
                     },
                   ),
                 ),
-                _Help(switch (rearm ?? MicRearm.never) {
-                  MicRearm.never => 'Press the microphone for each message.',
-                  MicRearm.afterReply =>
-                    'Listens again once the reply has finished, including '
-                        'reading it aloud.',
-                  MicRearm.always =>
-                    'Press the microphone once and talk. Each message is sent '
-                        'when you pause, and speaking interrupts the reply.'
-                        '${micCancelsEcho ? '' : ' Use headphones: through '
-                                  'speakers, the reply would interrupt itself.'}',
-                }),
+                _Help(
+                  _rearmHelp[rearm ?? MicRearm.never]!,
+                  others: _rearmHelp.values,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _FeatureCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const KwaaiHeading('Speech models'),
+                const SizedBox(height: 4),
+                _IdleUnloadSetting(enabled: ttsOn || sttOn),
               ],
             ),
           ),
@@ -3616,6 +3699,113 @@ class AudioSettingsTab extends ConsumerWidget {
   }
 }
 
+/// `media.tts.quick_start`, saved as soon as it changes and sent with each
+/// request, so it applies from the next reply.
+class _QuickStartRow extends ConsumerWidget {
+  const _QuickStartRow({required this.enabled});
+
+  final bool enabled;
+
+  Future<void> _save(WidgetRef ref, bool? on) async {
+    try {
+      await ConfigFile.saveTtsQuickStart(on);
+    } catch (e) {
+      ref.read(daemonErrorProvider.notifier).set('Could not save config: $e');
+      return;
+    }
+    ref.invalidate(voiceConfigProvider);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(voiceConfigProvider).valueOrNull?.quickStart;
+    return _SwitchRow(
+      label: 'Start speaking before the first sentence ends',
+      value: on ?? false,
+      isSet: on != null,
+      enabled: enabled,
+      onChanged: (v) => _save(ref, v),
+      onReset: () => _save(ref, null),
+    );
+  }
+}
+
+/// `media.idle_unload_secs`. The speech worker reads it when it starts, so a
+/// running service needs a restart.
+class _IdleUnloadSetting extends ConsumerStatefulWidget {
+  const _IdleUnloadSetting({required this.enabled});
+
+  final bool enabled;
+
+  @override
+  ConsumerState<_IdleUnloadSetting> createState() => _IdleUnloadSettingState();
+}
+
+class _IdleUnloadSettingState extends ConsumerState<_IdleUnloadSetting> {
+  late int? _secs = ref.read(voiceConfigProvider).valueOrNull?.idleUnloadSecs;
+  Timer? _saveTimer;
+
+  /// Bumped when the file changes elsewhere: the field copies its value once.
+  int _generation = 0;
+
+  @override
+  void dispose() {
+    // Closing Settings mid-pause must not drop the edit.
+    if (_saveTimer?.isActive ?? false) {
+      _saveTimer!.cancel();
+      unawaited(_save());
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    // Read before the await: this may run from dispose.
+    final container = ProviderScope.containerOf(context, listen: false);
+    try {
+      await ConfigFile.saveIdleUnloadSecs(_secs);
+    } catch (e) {
+      container
+          .read(daemonErrorProvider.notifier)
+          .set('Could not save config: $e');
+      return;
+    }
+    container.invalidate(voiceConfigProvider);
+    if (container.read(daemonStatusProvider).valueOrNull?.running ?? false) {
+      container.read(restartNeededProvider.notifier).mark();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(voiceConfigProvider, (_, next) {
+      if (next is! AsyncData<VoiceConfig>) return;
+      if (_saveTimer?.isActive ?? false) return;
+      if (next.value.idleUnloadSecs == _secs) return;
+      setState(() {
+        _secs = next.value.idleUnloadSecs;
+        _generation++;
+      });
+    });
+    return _NumberSetting(
+      key: ValueKey(_generation),
+      label: 'Unload when unused for (seconds)',
+      initial: _secs,
+      hint: '$defaultIdleUnloadSecs',
+      min: 0,
+      max: 86400,
+      enabled: widget.enabled,
+      onChanged: (v) {
+        _secs = v;
+        _saveTimer?.cancel();
+        _saveTimer = Timer(const Duration(milliseconds: 500), _save);
+      },
+      help:
+          'Frees their memory; the next use waits while they load again. '
+          'Takes effect when the service restarts.',
+    );
+  }
+}
+
 /// `media.tts.voice`, saved as soon as it changes.
 class _TtsVoiceRow extends ConsumerWidget {
   const _TtsVoiceRow({required this.enabled});
@@ -3624,7 +3814,7 @@ class _TtsVoiceRow extends ConsumerWidget {
 
   Future<void> _save(BuildContext context, WidgetRef ref, String? voice) async {
     try {
-      await ConfigFile.saveVoice(VoiceConfig(ttsVoice: voice));
+      await ConfigFile.saveTtsVoice(voice);
     } catch (e) {
       ref.read(daemonErrorProvider.notifier).set('Could not save config: $e');
       return;

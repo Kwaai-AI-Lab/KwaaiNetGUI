@@ -205,7 +205,7 @@ final chatConfigProvider = FutureProvider<ChatConfig>((ref) async {
 });
 
 /// The voice keys, as on disk. Saved straight away (see
-/// [ConfigFile.saveVoice]); invalidate after writing.
+/// [ConfigFile.saveTtsVoice]); invalidate after writing.
 final voiceConfigProvider = FutureProvider<VoiceConfig>((ref) async {
   return ConfigFile.loadVoice();
 });

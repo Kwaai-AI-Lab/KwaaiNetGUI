@@ -197,13 +197,26 @@ void main() {
   group('voice keys', () {
     test('round-trip, and clearing leaves the rest of media alone', () {
       final editor = YamlEditor('media:\n  stt:\n    model: base\n');
-      ConfigFile.applyVoice(editor, const VoiceConfig(ttsVoice: 'bm_george'));
+      ConfigFile.applyTtsVoice(editor, 'bm_george');
+      ConfigFile.applyTtsQuickStart(editor, true);
+      ConfigFile.applyIdleUnloadSecs(editor, 0);
       var doc = loadYaml(editor.toString()) as YamlMap;
-      expect(ConfigFile.parseVoice(doc).ttsVoice, 'bm_george');
+      var voice = ConfigFile.parseVoice(doc);
+      expect(voice.ttsVoice, 'bm_george');
+      expect(voice.quickStart, isTrue);
+      expect(voice.idleUnloadSecs, 0);
 
-      ConfigFile.applyVoice(editor, const VoiceConfig());
+      ConfigFile.applyTtsVoice(editor, null);
+      voice = ConfigFile.parseVoice(loadYaml(editor.toString()) as YamlMap);
+      expect(voice.ttsVoice, isNull);
+      expect(voice.idleUnloadSecs, 0, reason: 'each key is saved alone');
+
+      ConfigFile.applyTtsQuickStart(editor, null);
+      ConfigFile.applyIdleUnloadSecs(editor, null);
       doc = loadYaml(editor.toString()) as YamlMap;
-      expect(ConfigFile.parseVoice(doc).ttsVoice, isNull);
+      voice = ConfigFile.parseVoice(doc);
+      expect(voice.quickStart, isNull);
+      expect(voice.idleUnloadSecs, isNull);
       expect((doc['media'] as YamlMap)['stt'], {'model': 'base'});
     });
 

@@ -2103,17 +2103,28 @@ const TtsTask$json = {
   '2': [
     {'1': 'voice', '3': 1, '4': 1, '5': 9, '9': 0, '10': 'voice', '17': true},
     {'1': 'speed', '3': 2, '4': 1, '5': 2, '9': 1, '10': 'speed', '17': true},
+    {
+      '1': 'quick_start',
+      '3': 3,
+      '4': 1,
+      '5': 8,
+      '9': 2,
+      '10': 'quickStart',
+      '17': true
+    },
   ],
   '8': [
     {'1': '_voice'},
     {'1': '_speed'},
+    {'1': '_quick_start'},
   ],
 };
 
 /// Descriptor for `TtsTask`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List ttsTaskDescriptor = $convert.base64Decode(
     'CgdUdHNUYXNrEhkKBXZvaWNlGAEgASgJSABSBXZvaWNliAEBEhkKBXNwZWVkGAIgASgCSAFSBX'
-    'NwZWVkiAEBQggKBl92b2ljZUIICgZfc3BlZWQ=');
+    'NwZWVkiAEBEiQKC3F1aWNrX3N0YXJ0GAMgASgISAJSCnF1aWNrU3RhcnSIAQFCCAoGX3ZvaWNl'
+    'QggKBl9zcGVlZEIOCgxfcXVpY2tfc3RhcnQ=');
 
 @$core.Deprecated('Use mediaTextDescriptor instead')
 const MediaText$json = {

@@ -171,7 +171,7 @@ void main() {
     sinks = [];
     sent = [];
     composer = '';
-    startSpeech = (_, {voice}) async {
+    startSpeech = (_, {voice, quickStart}) async {
       sinks.add(_Sink());
       return sinks.last;
     };
