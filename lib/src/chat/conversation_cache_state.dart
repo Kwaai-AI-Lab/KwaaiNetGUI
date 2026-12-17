@@ -61,7 +61,8 @@ int? cacheExpiryMs(pb.ConversationCache? report) {
   return report.expiresAtUnixMs.toInt();
 }
 
-/// Status-bar line for a turn's cache decision, or null when not worth one.
+/// Status-bar line for a turn's cache decision, or null when not worth one:
+/// only a slow turn needs explaining.
 String? cacheDecisionLine(
   pb.ConversationCache d, {
   bool firstTurn = false,
@@ -70,8 +71,7 @@ String? cacheDecisionLine(
   switch (d.state) {
     case pb.ConversationCache_State.HIT:
     case pb.ConversationCache_State.PARTIAL:
-      if (d.reusedTokens == 0) return null;
-      return 'Reusing cached context (${_count(d.reusedTokens)} tokens)';
+      return null;
     default:
       if (d.prefillTokens < reprocessThreshold) return null;
       if (firstTurn && d.state == pb.ConversationCache_State.NONE) {

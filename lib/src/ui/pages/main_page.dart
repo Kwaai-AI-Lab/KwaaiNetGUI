@@ -784,42 +784,45 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
       // pill, so this only needs to separate the pill from the
       // transcript above and the window edge below.
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: composerRow,
+    );
+
+    // The label sits in the bar's top padding, so the bar keeps its height
+    // and the transcript above it doesn't move.
+    final barWithLabel = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        bar,
+        if (maxTokens != null)
+          Positioned(
+            // Above the bar's edge, for air between label and composer.
+            top: -2,
+            right: 16 + 12,
+            child: Text(
+              'Max $maxTokens response tokens',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                fontSize: 10,
+                height: 1.1,
+                color: onSurface.withValues(alpha: 0.5),
+              ),
+            ),
+          ),
+      ],
+    );
+
+    return SafeArea(
+      top: false,
+      // The cache warning sits above the bar, so it reads above the label.
       child: widget.path == ChatPath.shardRun
           ? Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _CacheExpiryHint(focusNode: _focusNode),
-                composerRow,
+                barWithLabel,
               ],
             )
-          : composerRow,
-    );
-
-    return SafeArea(
-      top: false,
-      // The label sits in the bar's top padding, so the bar keeps its height
-      // and the transcript above it doesn't move.
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          bar,
-          if (maxTokens != null)
-            Positioned(
-              // Above the bar's edge, for air between label and composer.
-              top: -2,
-              right: 16 + 12,
-              child: Text(
-                'Max $maxTokens response tokens',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontSize: 10,
-                  height: 1.1,
-                  color: onSurface.withValues(alpha: 0.5),
-                ),
-              ),
-            ),
-        ],
-      ),
+          : barWithLabel,
     );
   }
 }
@@ -872,19 +875,19 @@ class _CacheExpiryHintState extends ConsumerState<_CacheExpiryHint> {
     _watching = expiry != null && !expired;
     if (streaming || !expired) return const SizedBox.shrink();
 
+    final info = context.kwaai.semanticInfo;
     final dim = Theme.of(context).colorScheme.onSurfaceVariant
         .withValues(alpha: 0.8);
-    return Padding(
-      // Lines up with the composer pill, past the New Chat button.
-      padding: const EdgeInsets.fromLTRB(
-        kComposerButtonDiameter + 6 + 12,
-        0,
-        0,
-        6,
-      ),
+    // Full-width info wash, same 0.12 tint as KwaaiStatusBar. Content lines
+    // up with the New Chat button; the margin clears the max-tokens label.
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      color: info.withValues(alpha: 0.12),
       child: Row(
         children: [
-          Icon(Icons.history_toggle_off, size: 14, color: dim),
+          Icon(Icons.history_toggle_off, size: 14, color: info),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -1066,9 +1069,8 @@ class _ContextDroppedDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dim = Theme.of(
-      context,
-    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.7);
+    final dim = Theme.of(context).colorScheme.onSurfaceVariant
+        .withValues(alpha: 0.7);
     final line = Expanded(child: Divider(color: dim.withValues(alpha: 0.3)));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1079,9 +1081,8 @@ class _ContextDroppedDivider extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(
               'Earlier messages are no longer sent, except the first',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: dim, fontSize: 11),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: dim, fontSize: 11),
             ),
           ),
           line,
