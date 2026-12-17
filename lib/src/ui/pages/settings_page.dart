@@ -3668,6 +3668,15 @@ class AudioSettingsTab extends ConsumerWidget {
                   _rearmHelp[rearm ?? MicRearm.never]!,
                   others: _rearmHelp.values,
                 ),
+                _SwitchRow(
+                  label: 'Send dictated messages when you stop speaking',
+                  // A conversation has no other way to send.
+                  value: conversation || (autoSend ?? false),
+                  isSet: conversation || autoSend != null,
+                  enabled: sttOn && !conversation,
+                  onChanged: setAutoSend,
+                  onReset: autoSend == null ? null : () => setAutoSend(null),
+                ),
                 _NumberSetting(
                   label: 'End the conversation after silence (seconds)',
                   initial: settings.voiceMicTimeout,
@@ -3683,15 +3692,6 @@ class AudioSettingsTab extends ConsumerWidget {
                       'For an always-on microphone. Replies do not count as '
                       'silence. 0 never ends it.',
                 ),
-                _SwitchRow(
-                  label: 'Send dictated messages when you stop speaking',
-                  // A conversation has no other way to send.
-                  value: conversation || (autoSend ?? false),
-                  isSet: conversation || autoSend != null,
-                  enabled: sttOn && !conversation,
-                  onChanged: setAutoSend,
-                  onReset: autoSend == null ? null : () => setAutoSend(null),
-                ),
               ],
             ),
           ),
@@ -3705,12 +3705,6 @@ class AudioSettingsTab extends ConsumerWidget {
                 _IdleUnloadSetting(enabled: ttsOn || sttOn),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
-          const _Help(
-            'The buttons appear when the service was built with voice '
-            'support. Speech is transcribed and synthesised by the service, '
-            'not a cloud.',
           ),
         ],
       ),
