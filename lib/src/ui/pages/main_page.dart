@@ -128,6 +128,7 @@ class _MainPageState extends ConsumerState<MainPage> {
               // tab there is nothing for it to scope.
               showKbPicker: tabs[selectedTab].path == null,
               showHistoryToggle: tabs[selectedTab].path == ChatPath.shardRun,
+              showPanelToggle: tabs[selectedTab].path == ChatPath.shardRun,
             ),
             const _UpdateBanner(),
             Expanded(
@@ -182,7 +183,7 @@ class _ChatTab extends ConsumerWidget {
     // Only on the distributed tab: local inference runs entirely in the
     // daemon's own process, so there is no route to show.
     final showPanel =
-        path == ChatPath.shardRun && ref.watch(inferencePanelEnabledProvider);
+        path == ChatPath.shardRun && ref.watch(inferencePanelVisibleProvider);
 
     final chat = Column(
       children: [
@@ -285,6 +286,7 @@ class _MainTopBar extends StatelessWidget {
     this.onSelectTab,
     this.showKbPicker = false,
     this.showHistoryToggle = false,
+    this.showPanelToggle = false,
   });
 
   final VoidCallback onOpenSettings;
@@ -301,6 +303,10 @@ class _MainTopBar extends StatelessWidget {
 
   /// Whether to offer the chat history toggle — on the Chat tab only.
   final bool showHistoryToggle;
+
+  /// Whether to offer the inference panel toggle — on the Chat tab, and
+  /// only while the panel is enabled in Settings.
+  final bool showPanelToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +337,7 @@ class _MainTopBar extends StatelessWidget {
                   // The chat tab spans the window, so its width decides.
                   fits: chatHistoryPaneFits(
                     MediaQuery.sizeOf(context).width,
-                    withPanel: ref.watch(inferencePanelEnabledProvider),
+                    withPanel: ref.watch(inferencePanelVisibleProvider),
                   ),
                 ),
               ),
@@ -358,6 +364,7 @@ class _MainTopBar extends StatelessWidget {
               child: RagKbPicker(),
             ),
           const Spacer(),
+          if (showPanelToggle) const InferencePanelToggle(),
           // No tooltip here, deliberately. This is the one control that both
           // carries a tooltip and pushes an opaque route (Settings). Once that
           // route covers the page, the tooltip's owner sits inside

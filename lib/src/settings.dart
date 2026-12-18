@@ -51,6 +51,7 @@ class Settings {
   static const _systemPromptKey = 'chat.systemPrompt';
   static const _contextExchangesKey = 'chat.contextExchanges';
   static const _historyPaneOpenKey = 'chat.historyPaneOpen';
+  static const _inferencePanelOpenKey = 'chat.inferencePanelOpen';
   static const _ragTopKKey = 'rag.topK';
   static const _ragMinScoreKey = 'rag.minScore';
 
@@ -134,6 +135,9 @@ class Settings {
   /// Whether Chat's history pane is expanded. Defaults to true.
   bool get chatHistoryPaneOpen => _prefs.getBool(_historyPaneOpenKey) ?? true;
 
+  /// Whether the inference panel is shown, when enabled. Defaults to true.
+  bool get inferencePanelOpen => _prefs.getBool(_inferencePanelOpenKey) ?? true;
+
   /// Chunks a RAG query asks for. Null = the node's default (20).
   int? get ragTopK => _prefs.getInt(_ragTopKKey);
 
@@ -193,6 +197,10 @@ class Settings {
     await _prefs.setBool(_historyPaneOpenKey, v);
   }
 
+  Future<void> setInferencePanelOpen(bool v) async {
+    await _prefs.setBool(_inferencePanelOpenKey, v);
+  }
+
   Future<void> setRagTopK(int? v) async {
     if (v == null) {
       await _prefs.remove(_ragTopKKey);
@@ -244,6 +252,16 @@ final localChatEnabledProvider = StateProvider<bool>((_) => false);
 /// writes through to [Settings.setInferencePanelEnabled] and updates this
 /// so the panel appears on the same frame.
 final inferencePanelEnabledProvider = StateProvider<bool>((_) => false);
+
+/// Title-bar quick hide/show of the panel. Seeded by main.dart.
+final inferencePanelOpenProvider = StateProvider<bool>((_) => true);
+
+/// Whether the panel is on screen: enabled in Settings and not hidden.
+final inferencePanelVisibleProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(inferencePanelEnabledProvider) &&
+      ref.watch(inferencePanelOpenProvider),
+);
 
 /// Riverpod-visible mirror of [Settings.ragEnabled], same shape as
 /// [localChatEnabledProvider]: seeded by main.dart, written through by

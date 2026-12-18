@@ -2745,6 +2745,13 @@ class _DeveloperTab extends ConsumerWidget {
                   onChanged: (v) async {
                     await settings.setInferencePanelEnabled(v);
                     ref.read(inferencePanelEnabledProvider.notifier).state = v;
+                    // Turning it on shows it, even if last hidden from the
+                    // title bar.
+                    if (v) {
+                      await settings.setInferencePanelOpen(true);
+                      ref.read(inferencePanelOpenProvider.notifier).state =
+                          true;
+                    }
                   },
                 ),
                 const SizedBox(height: 8),

@@ -125,6 +125,9 @@ Future<void> main() async {
       inferencePanelEnabledProvider.overrideWith(
         (_) => settings.inferencePanelEnabled,
       ),
+      inferencePanelOpenProvider.overrideWith(
+        (_) => settings.inferencePanelOpen,
+      ),
       ragEnabledProvider.overrideWith((_) => settings.ragEnabled),
       chatHistoryStoreProvider.overrideWithValue(ChatHistoryStore(historyDir)),
       chatHistoryPaneOpenProvider.overrideWith(
