@@ -772,7 +772,7 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
                 ? readiness.describe()
                 : continues
                 ? 'Send to continue the reply, or type a new message…'
-                : 'Message kwaainet…',
+                : 'Enter message…',
             sendColor: sendColor,
             continues: continues,
             sendTooltip: sendColor == null
