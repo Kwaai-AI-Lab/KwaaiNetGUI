@@ -4,6 +4,42 @@ All notable changes to KwaaiNet GUI are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-17
+
+Bundles kwaainet **v0.7.7**, which carries the daemon side of the context
+cache, continued replies, own-shard routing and the 24/40 block counts below.
+
+### Added
+- **Chat history.** A pane beside the chat lists saved conversations. Open one
+  to carry on where it left off, or delete it. Show or hide it from the title
+  bar. Local chat keeps no history.
+- **Continued chats reuse each node's cache.** Every turn of a conversation
+  sends the same conversation id, so with kwaainet 0.7.7 on every node later
+  turns start in about a second instead of re-processing the whole history.
+  The chat says when it has to re-process, and warns above the composer once
+  the cache has probably expired.
+- **Continue a cut-off reply.** A reply that hit the token limit or was
+  stopped ends in still dots; Send with nothing typed carries it on in the
+  same message. When `shard.max_tokens` is set, the limit shows above the
+  composer.
+- **Send shows whether a chat will succeed.** Green when every block has two or
+  more peers, orange when some block has only one, red (and disabled) when a
+  block has none. Blocks this node serves count as covered.
+- **24 and 40** in Settings → Blocks served.
+
+### Changed
+- The first exchange of a chat is always sent, so a document pasted at the
+  start is not dropped from context in a long chat. The context window moves
+  forward in jumps rather than one exchange at a time, which keeps the cache
+  reusable.
+- Website links point to kwaai.org.
+
+### Fixed
+- The "Still working" bar now clears when the answer starts arriving.
+- The Settings navigation scrolls instead of overflowing on a short or narrow
+  window.
+- The Sharding tab's stale-data cue never appeared.
+
 ## [0.6.0] - 2026-12-10
 
 Bundles kwaainet **v0.7.5**, which carries the daemon side of the chat context
@@ -239,6 +275,7 @@ Initial standalone release: daemon control with status, settings and tray;
 chat over gRPC to a local or external kwaainet daemon; CI builds for macOS,
 Linux and Windows with the daemon bundled.
 
+[0.7.0]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Kwaai-AI-Lab/KwaaiNetGUI/compare/v0.4.0...v0.5.0
