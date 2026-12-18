@@ -308,67 +308,110 @@ class _MainTopBar extends StatelessWidget {
     const tabTop = 4.0;
     return SizedBox(
       height: _kTopBarHeight,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: CustomMultiChildLayout(
+        delegate: _TopBarLayout(),
         children: [
-          // Left inset clears the native macOS traffic lights.
-          const SizedBox(width: 80),
-          const Padding(
-            padding: EdgeInsets.only(top: brandTop),
-            child: BrandedTitle(),
-          ),
-          if (showHistoryToggle) ...[
-            const SizedBox(width: 6),
-            const Padding(
-              padding: EdgeInsets.only(top: tabTop + 2),
-              child: ChatHistoryToggle(),
+          LayoutId(
+            id: _TopBarSlot.leading,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Left inset clears the native macOS traffic lights.
+                const SizedBox(width: 80),
+                const Padding(
+                  padding: EdgeInsets.only(top: brandTop),
+                  child: BrandedTitle(),
+                ),
+                if (showHistoryToggle) ...[
+                  const SizedBox(width: 6),
+                  const Padding(
+                    padding: EdgeInsets.only(top: tabTop + 2),
+                    child: ChatHistoryToggle(),
+                  ),
+                ],
+              ],
             ),
-          ],
-          if (tabs.isNotEmpty) ...[
-            const SizedBox(width: 24),
-            Padding(
-              padding: const EdgeInsets.only(top: tabTop),
-              child: _MainTabSegmented(
-                tabs: tabs,
-                selectedIndex: selectedTab,
-                onSelect: (i) => onSelectTab?.call(i),
+          ),
+          if (tabs.isNotEmpty)
+            LayoutId(
+              id: _TopBarSlot.tabs,
+              child: Padding(
+                padding: const EdgeInsets.only(top: tabTop),
+                child: _MainTabSegmented(
+                  tabs: tabs,
+                  selectedIndex: selectedTab,
+                  onSelect: (i) => onSelectTab?.call(i),
+                ),
               ),
             ),
-          ],
-          // Two Spacers rather than one: they share the leftover width
-          // equally, which centres the picker between the tab strip and
-          // the settings icon regardless of how wide either grows.
-          const Spacer(),
-          if (showKbPicker)
-            const Padding(
-              padding: EdgeInsets.only(top: tabTop),
-              child: RagKbPicker(),
-            ),
-          const Spacer(),
-          if (showPanelToggle) const InferencePanelToggle(),
-          // No tooltip here, deliberately. This is the one control that both
-          // carries a tooltip and pushes an opaque route (Settings). Once that
-          // route covers the page, the tooltip's owner sits inside
-          // TickerMode(enabled: false), so the fade-out started when the
-          // pointer left never ticks, and the tooltip's OverlayPortal child
-          // stays mounted offstage. The overlay only relays out onstage
-          // entries' portal children, yet the stuck one re-dirties itself
-          // every frame — so the next window resize trips
-          // `size == theater.size` in overlay.dart (Flutter 3.44). Debug-only,
-          // but it halts the debugger every time. Repro with a failing test:
-          // ../flutter-tooltip-resize-repro. The icon keeps its semantic
-          // label for assistive tech.
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: IconButton(
-              icon: const Icon(Icons.settings, semanticLabel: 'Settings'),
-              onPressed: onOpenSettings,
+          LayoutId(
+            id: _TopBarSlot.trailing,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (showKbPicker)
+                  const Padding(
+                    padding: EdgeInsets.only(top: tabTop, right: 8),
+                    child: RagKbPicker(),
+                  ),
+                if (showPanelToggle) const InferencePanelToggle(),
+                // No tooltip here, deliberately. This is the one control that
+                // both carries a tooltip and pushes an opaque route (Settings).
+                // Once that route covers the page, the tooltip's owner sits
+                // inside TickerMode(enabled: false), so the fade-out started
+                // when the pointer left never ticks, and the tooltip's
+                // OverlayPortal child stays mounted offstage. The overlay only
+                // relays out onstage entries' portal children, yet the stuck
+                // one re-dirties itself every frame — so the next window resize
+                // trips `size == theater.size` in overlay.dart (Flutter 3.44).
+                // Debug-only, but it halts the debugger every time. Repro with
+                // a failing test: ../flutter-tooltip-resize-repro. The icon
+                // keeps its semantic label for assistive tech.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: IconButton(
+                    icon: const Icon(Icons.settings, semanticLabel: 'Settings'),
+                    onPressed: onOpenSettings,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+enum _TopBarSlot { leading, tabs, trailing }
+
+/// Centres the tab strip on the bar, sliding it aside rather than letting it
+/// overlap either end group when the window is too narrow.
+class _TopBarLayout extends MultiChildLayoutDelegate {
+  static const _gap = 24.0;
+
+  @override
+  void performLayout(Size size) {
+    final loose = BoxConstraints.loose(size);
+    final trailing = layoutChild(_TopBarSlot.trailing, loose);
+    positionChild(_TopBarSlot.trailing, Offset(size.width - trailing.width, 0));
+    final leading = layoutChild(_TopBarSlot.leading, loose);
+    positionChild(_TopBarSlot.leading, Offset.zero);
+    if (!hasChild(_TopBarSlot.tabs)) return;
+    final tabs = layoutChild(_TopBarSlot.tabs, loose);
+    final min = leading.width + _gap;
+    final max = size.width - trailing.width - _gap - tabs.width;
+    final centred = (size.width - tabs.width) / 2;
+    positionChild(
+      _TopBarSlot.tabs,
+      Offset(max < min ? min : centred.clamp(min, max), 0),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_TopBarLayout oldDelegate) => false;
 }
 
 /// Pinned info banner shown under the top bar when a newer GUI release is
