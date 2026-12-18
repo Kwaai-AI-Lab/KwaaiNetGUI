@@ -313,24 +313,31 @@ class _MainTopBar extends StatelessWidget {
         children: [
           LayoutId(
             id: _TopBarSlot.leading,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Left inset clears the native macOS traffic lights.
-                const SizedBox(width: 80),
-                const Padding(
-                  padding: EdgeInsets.only(top: brandTop),
-                  child: BrandedTitle(),
-                ),
-                if (showHistoryToggle) ...[
-                  const SizedBox(width: 6),
+            // With the toggle, the group is the pane's width so the toggle
+            // sits on its right edge, in line with the rows' delete buttons.
+            child: SizedBox(
+              width: showHistoryToggle ? kChatHistoryPaneWidth : null,
+              child: Row(
+                mainAxisSize: showHistoryToggle
+                    ? MainAxisSize.max
+                    : MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Left inset clears the native macOS traffic lights.
+                  const SizedBox(width: 80),
                   const Padding(
-                    padding: EdgeInsets.only(top: tabTop + 2),
-                    child: ChatHistoryToggle(),
+                    padding: EdgeInsets.only(top: brandTop),
+                    child: BrandedTitle(),
                   ),
+                  if (showHistoryToggle) ...[
+                    const Spacer(),
+                    const Padding(
+                      padding: EdgeInsets.only(top: tabTop + 2, right: 8),
+                      child: ChatHistoryToggle(),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           if (tabs.isNotEmpty)
