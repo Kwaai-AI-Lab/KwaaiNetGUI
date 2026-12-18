@@ -363,7 +363,12 @@ class _MainTopBar extends StatelessWidget {
                     padding: EdgeInsets.only(top: tabTop, right: 8),
                     child: RagKbPicker(),
                   ),
-                if (showPanelToggle) const InferencePanelToggle(),
+                // Same inset as the history toggle, so the two sit level.
+                if (showPanelToggle)
+                  const Padding(
+                    padding: EdgeInsets.only(top: tabTop + 2),
+                    child: InferencePanelToggle(),
+                  ),
                 // No tooltip here, deliberately. This is the one control that
                 // both carries a tooltip and pushes an opaque route (Settings).
                 // Once that route covers the page, the tooltip's owner sits
