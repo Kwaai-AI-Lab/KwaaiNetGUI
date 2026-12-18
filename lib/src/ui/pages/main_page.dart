@@ -113,50 +113,58 @@ class _MainPageState extends ConsumerState<MainPage> {
           bottomLeft: true,
           bottomRight: true,
         ),
-        child: Column(
-          children: [
-            // Top bar carries the tab strip inline when more than one
-            // tab is visible — single-tab mode collapses back to a
-            // plain brand + settings icon header.
-            _MainTopBar(
-              onOpenSettings: _openSettings,
-              tabs: tabs.length > 1 ? tabs : const [],
-              selectedTab: selectedTab,
-              onSelectTab: (i) =>
-                  setState(() => _selectedLabel = tabs[i].label),
-              // The KB picker belongs to the RAG tab alone; on any other
-              // tab there is nothing for it to scope.
-              showKbPicker: tabs[selectedTab].path == null,
-              showHistoryToggle: tabs[selectedTab].path == ChatPath.shardRun,
-              showPanelToggle: tabs[selectedTab].path == ChatPath.shardRun,
-            ),
-            const _UpdateBanner(),
-            Expanded(
-              child: IndexedStack(
-                index: selectedTab,
-                // Keyed so a tab keeps its state when another is toggled in
-                // or out ahead of it.
-                children: [
-                  for (final t in tabs)
-                    KeyedSubtree(
-                      key: ValueKey(t.label),
-                      child: switch (t.path) {
-                        final path? => _ChatTab(
-                          path: path,
-                          onOpenSettings: _openSettings,
-                        ),
-                        null => const RagTab(),
-                      },
-                    ),
-                ],
+        // The history pane sits between the tabs and the top bar, so it
+        // reaches up under the traffic lights with the bar's controls on it.
+        child: ChatHistoryLayer(
+          enabled: tabs[selectedTab].path == ChatPath.shardRun,
+          topBarHeight: _kTopBarHeight,
+          // Top bar carries the tab strip inline when more than one
+          // tab is visible — single-tab mode collapses back to a
+          // plain brand + settings icon header.
+          topBar: _MainTopBar(
+            onOpenSettings: _openSettings,
+            tabs: tabs.length > 1 ? tabs : const [],
+            selectedTab: selectedTab,
+            onSelectTab: (i) => setState(() => _selectedLabel = tabs[i].label),
+            // The KB picker belongs to the RAG tab alone; on any other
+            // tab there is nothing for it to scope.
+            showKbPicker: tabs[selectedTab].path == null,
+            showHistoryToggle: tabs[selectedTab].path == ChatPath.shardRun,
+            showPanelToggle: tabs[selectedTab].path == ChatPath.shardRun,
+          ),
+          body: Column(
+            children: [
+              const _UpdateBanner(),
+              Expanded(
+                child: IndexedStack(
+                  index: selectedTab,
+                  // Keyed so a tab keeps its state when another is toggled in
+                  // or out ahead of it.
+                  children: [
+                    for (final t in tabs)
+                      KeyedSubtree(
+                        key: ValueKey(t.label),
+                        child: switch (t.path) {
+                          final path? => _ChatTab(
+                            path: path,
+                            onOpenSettings: _openSettings,
+                          ),
+                          null => const RagTab(),
+                        },
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
+
+/// Height of [_MainTopBar], which spans the macOS title-bar zone.
+const _kTopBarHeight = 52.0;
 
 /// Per-tab metadata: display label + which gRPC operation drives the
 /// chat surface.
@@ -196,32 +204,13 @@ class _ChatTab extends ConsumerWidget {
       ],
     );
 
-    // History belongs to the distributed chat alone; Local chat is a
-    // developer surface with nothing worth keeping.
-    final showHistory = path == ChatPath.shardRun;
-    if (!showPanel && !showHistory) return chat;
-
-    final historyOpen = showHistory && ref.watch(chatHistoryPaneOpenProvider);
-    // Window width, the same measure the title-bar toggle uses, so the two
-    // never disagree about whether the pane fits.
-    final withHistory =
-        historyOpen &&
-        chatHistoryPaneFits(
-          MediaQuery.sizeOf(context).width,
-          withPanel: showPanel,
-        );
+    if (!showPanel) return chat;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (withHistory) ...[
-          const ChatHistoryPane(),
-          const VerticalDivider(width: 1),
-        ],
         Expanded(child: chat),
-        if (showPanel) ...[
-          const VerticalDivider(width: 1),
-          const InferencePanel(),
-        ],
+        const VerticalDivider(width: 1),
+        const InferencePanel(),
       ],
     );
   }
@@ -318,7 +307,7 @@ class _MainTopBar extends StatelessWidget {
     const brandTop = 11.0;
     const tabTop = 4.0;
     return SizedBox(
-      height: 52,
+      height: _kTopBarHeight,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -330,17 +319,9 @@ class _MainTopBar extends StatelessWidget {
           ),
           if (showHistoryToggle) ...[
             const SizedBox(width: 6),
-            Padding(
-              padding: const EdgeInsets.only(top: tabTop + 2),
-              child: Consumer(
-                builder: (context, ref, _) => ChatHistoryToggle(
-                  // The chat tab spans the window, so its width decides.
-                  fits: chatHistoryPaneFits(
-                    MediaQuery.sizeOf(context).width,
-                    withPanel: ref.watch(inferencePanelVisibleProvider),
-                  ),
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.only(top: tabTop + 2),
+              child: ChatHistoryToggle(),
             ),
           ],
           if (tabs.isNotEmpty) ...[

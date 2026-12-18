@@ -164,5 +164,5 @@ final chatHistoryProvider =
 /// that has not been sent yet.
 final activeConversationIdProvider = StateProvider<String?>((_) => null);
 
-/// Whether the history pane is expanded. Seeded by main.dart.
+/// Whether the history pane is pinned open. Seeded by main.dart.
 final chatHistoryPaneOpenProvider = StateProvider<bool>((_) => true);
