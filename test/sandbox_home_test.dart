@@ -10,9 +10,8 @@ String devBuildExe(
   String flavour = 'Debug',
   String pubspecName = 'kwaainet_gui',
 }) {
-  File('${root.path}/pubspec.yaml').writeAsStringSync(
-    'name: $pubspecName\nversion: 1.0.0\n',
-  );
+  File('${root.path}/pubspec.yaml')
+      .writeAsStringSync('name: $pubspecName\nversion: 1.0.0\n');
   final macOs = Directory(
     '${root.path}/build/macos/Build/Products/$flavour/KwaaiNet.app/Contents/MacOS',
   )..createSync(recursive: true);
@@ -22,8 +21,9 @@ String devBuildExe(
 
 /// An installed app: no pubspec.yaml anywhere above it.
 String installedExe(Directory root) {
-  final macOs = Directory('${root.path}/Applications/KwaaiNet.app/Contents/MacOS')
-    ..createSync(recursive: true);
+  final macOs = Directory(
+    '${root.path}/Applications/KwaaiNet.app/Contents/MacOS',
+  )..createSync(recursive: true);
   final exe = File('${macOs.path}/KwaaiNet')..writeAsStringSync('gui');
   return exe.path;
 }
@@ -60,7 +60,8 @@ void main() {
     // The regression that would relocate a released daemon's identity key.
     test('an installed app inside a checkout still gets no sandbox', () {
       final root = Directory('${tmp.path}/proj')..createSync();
-      File('${root.path}/pubspec.yaml').writeAsStringSync('name: kwaainet_gui\n');
+      File('${root.path}/pubspec.yaml')
+          .writeAsStringSync('name: kwaainet_gui\n');
       final macOs = Directory('${root.path}/KwaaiNet.app/Contents/MacOS')
         ..createSync(recursive: true);
       final exe = File('${macOs.path}/KwaaiNet')..writeAsStringSync('gui');

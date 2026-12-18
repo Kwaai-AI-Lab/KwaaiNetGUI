@@ -64,18 +64,21 @@ void main() {
     expect(fractions.last, 1.0);
   });
 
-  test('a corrupted byte fails, deletes the partial, installs nothing', () async {
-    final corrupt = [..._bytes];
-    corrupt[0] ^= 0xff;
-    final dl = UpdateDownloader(client: _serving(corrupt));
+  test(
+    'a corrupted byte fails, deletes the partial, installs nothing',
+    () async {
+      final corrupt = [..._bytes];
+      corrupt[0] ^= 0xff;
+      final dl = UpdateDownloader(client: _serving(corrupt));
 
-    await expectLater(
-      dl.download(_asset(_digest), dest: dest()).drain<void>(),
-      throwsA(isA<UpdateDownloadException>()),
-    );
-    expect(await part().exists(), isFalse);
-    expect(await dest().exists(), isFalse);
-  });
+      await expectLater(
+        dl.download(_asset(_digest), dest: dest()).drain<void>(),
+        throwsA(isA<UpdateDownloadException>()),
+      );
+      expect(await part().exists(), isFalse);
+      expect(await dest().exists(), isFalse);
+    },
+  );
 
   test('a null digest fails closed — nothing is written', () async {
     final dl = UpdateDownloader(client: _serving(_bytes));

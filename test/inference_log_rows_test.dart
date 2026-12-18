@@ -88,26 +88,24 @@ void main() {
   });
 
   group('per-peer dials (daemon announces PEER_DIAL_START)', () {
-    pb.InferenceEvent start(String name, {int ms = 3000}) =>
-        pb.InferenceEvent()
-          ..phase = pb.InferencePhase.INFERENCE_PHASE_PEER_DIAL_START
-          ..elapsedMs = Int64(ms)
-          ..peerId = 'id-$name'
-          ..peerName = name;
+    pb.InferenceEvent start(String name, {int ms = 3000}) => pb.InferenceEvent()
+      ..phase = pb.InferencePhase.INFERENCE_PHASE_PEER_DIAL_START
+      ..elapsedMs = Int64(ms)
+      ..peerId = 'id-$name'
+      ..peerName = name;
 
     pb.InferenceEvent result(
       String name, {
       bool ok = true,
       int ms = 3500,
       double durationMs = 480,
-    }) =>
-        pb.InferenceEvent()
-          ..phase = pb.InferencePhase.INFERENCE_PHASE_PEER_DIAL
-          ..elapsedMs = Int64(ms)
-          ..peerId = 'id-$name'
-          ..peerName = name
-          ..ok = ok
-          ..durationMs = durationMs;
+    }) => pb.InferenceEvent()
+      ..phase = pb.InferencePhase.INFERENCE_PHASE_PEER_DIAL
+      ..elapsedMs = Int64(ms)
+      ..peerId = 'id-$name'
+      ..peerName = name
+      ..ok = ok
+      ..durationMs = durationMs;
 
     /// The whole point of the start event: a dial can take tens of
     /// seconds to time out, and this is the row that names who is being

@@ -398,6 +398,50 @@ void main() {
     expect(paneShown(), isFalse);
   });
 
+  testWidgets('leaving the window ends a peek', (tester) async {
+    await inMemory();
+    container.read(chatHistoryPaneOpenProvider.notifier).state = false;
+    await pumpPane(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(500, 300));
+    await mouse.moveTo(tester.getCenter(find.byType(ChatHistoryToggle)));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(const Offset(100, 300));
+    await tester.pumpAndSettle();
+    expect(paneShown(), isTrue);
+
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+    expect(paneShown(), isFalse);
+  });
+
+  testWidgets('deleting from a peek keeps the pane up through the dialog', (
+    tester,
+  ) async {
+    await inMemory();
+    await tester.runAsync(() => chat().send('doomed'));
+    container.read(chatHistoryPaneOpenProvider.notifier).state = false;
+    await pumpPane(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(500, 300));
+    await mouse.moveTo(tester.getCenter(find.byType(ChatHistoryToggle)));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(find.text('doomed')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byTooltip('Delete chat'),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Delete chat?'), findsOneWidget);
+    expect(paneShown(), isTrue);
+
+    await tester.tap(find.text('Delete'), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(history(), isEmpty);
+  });
+
   testWidgets('picking a chat from a peek dismisses it', (tester) async {
     await inMemory();
     await tester.runAsync(() => chat().send('pick me'));

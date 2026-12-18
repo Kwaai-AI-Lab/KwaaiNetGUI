@@ -31,11 +31,11 @@ void main() {
         peer('c-up', reachable),
       ]);
 
-      expect(
-        ordered.map((p) => p.publicName),
-        ['c-up', 'b-probing', 'a-down'],
-        reason: 'name order alone would bury the only usable node',
-      );
+      expect(ordered.map((p) => p.publicName), [
+        'c-up',
+        'b-probing',
+        'a-down',
+      ], reason: 'name order alone would bury the only usable node');
     });
 
     test('keeps the daemon name-then-id order within a group', () {

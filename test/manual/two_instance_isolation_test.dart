@@ -117,8 +117,9 @@ void main() {
     final b = await startDaemon(sandbox);
 
     expect(
-      await waitFor(() async =>
-          readPid(a.home) != null && readPid(b.home) != null),
+      await waitFor(
+        () async => readPid(a.home) != null && readPid(b.home) != null,
+      ),
       isTrue,
       reason: 'both daemons must write their own pid file',
     );
@@ -128,9 +129,11 @@ void main() {
 
     // Each reports its own port, and they are not the same port.
     expect(
-      await waitFor(() async =>
-          File('${a.home}/run/kwaainet.grpc').existsSync() &&
-          File('${b.home}/run/kwaainet.grpc').existsSync()),
+      await waitFor(
+        () async =>
+            File('${a.home}/run/kwaainet.grpc').existsSync() &&
+            File('${b.home}/run/kwaainet.grpc').existsSync(),
+      ),
       isTrue,
       reason: 'each daemon must record the gRPC port it bound',
     );

@@ -313,14 +313,11 @@ class _MainTopBar extends StatelessWidget {
         children: [
           LayoutId(
             id: _TopBarSlot.leading,
-            // With the toggle, the group is the pane's width so the toggle
-            // sits on its right edge, in line with the rows' delete buttons.
+            // The pane's width on every tab, so the toggle sits on the pane's
+            // right edge and the tab strip doesn't move between tabs.
             child: SizedBox(
-              width: showHistoryToggle ? kChatHistoryPaneWidth : null,
+              width: kChatHistoryPaneWidth,
               child: Row(
-                mainAxisSize: showHistoryToggle
-                    ? MainAxisSize.max
-                    : MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Left inset clears the native macOS traffic lights.
@@ -399,11 +396,26 @@ class _MainTopBar extends StatelessWidget {
 
 enum _TopBarSlot { leading, tabs, trailing }
 
+/// Left edge of a [tabs]-wide strip: centred on the bar, clamped to keep a
+/// gap from both end groups; when even that can't fit, just right of
+/// [leading].
+@visibleForTesting
+double topBarTabsX({
+  required double barWidth,
+  required double leading,
+  required double tabs,
+  required double trailing,
+}) {
+  const gap = 24.0;
+  final min = leading + gap;
+  final max = barWidth - trailing - gap - tabs;
+  if (max < min) return min;
+  return ((barWidth - tabs) / 2).clamp(min, max);
+}
+
 /// Centres the tab strip on the bar, sliding it aside rather than letting it
 /// overlap either end group when the window is too narrow.
 class _TopBarLayout extends MultiChildLayoutDelegate {
-  static const _gap = 24.0;
-
   @override
   void performLayout(Size size) {
     final loose = BoxConstraints.loose(size);
@@ -413,13 +425,13 @@ class _TopBarLayout extends MultiChildLayoutDelegate {
     positionChild(_TopBarSlot.leading, Offset.zero);
     if (!hasChild(_TopBarSlot.tabs)) return;
     final tabs = layoutChild(_TopBarSlot.tabs, loose);
-    final min = leading.width + _gap;
-    final max = size.width - trailing.width - _gap - tabs.width;
-    final centred = (size.width - tabs.width) / 2;
-    positionChild(
-      _TopBarSlot.tabs,
-      Offset(max < min ? min : centred.clamp(min, max), 0),
+    final x = topBarTabsX(
+      barWidth: size.width,
+      leading: leading.width,
+      tabs: tabs.width,
+      trailing: trailing.width,
     );
+    positionChild(_TopBarSlot.tabs, Offset(x, 0));
   }
 
   @override
