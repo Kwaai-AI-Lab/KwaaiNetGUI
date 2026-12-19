@@ -52,6 +52,19 @@ enum ShardBackend {
   };
 }
 
+/// `shard.local_route` — how this node's own runs use its shard. Absent
+/// means prefer; an unrecognised value reads as absent.
+enum LocalRoute {
+  never,
+  neutral,
+  prefer,
+  only;
+
+  static LocalRoute? fromYaml(Object? v) => LocalRoute.values
+      .where((m) => m.name == (v is String ? v.toLowerCase() : v))
+      .firstOrNull;
+}
+
 /// `vpk_mode` — this node's VPK role. Absent means none chosen.
 enum VpkMode {
   bob,
@@ -298,7 +311,11 @@ const maxTokensCeiling = 4096;
 /// are read on every run, so they are saved straight away — no Apply, no
 /// restart.
 class ChatConfig {
-  const ChatConfig({this.maxTokens, this.forwardChainOriginate});
+  const ChatConfig({
+    this.maxTokens,
+    this.forwardChainOriginate,
+    this.localRoute,
+  });
 
   /// `shard.max_tokens`. Null = the daemon's default (200).
   final int? maxTokens;
@@ -306,6 +323,9 @@ class ChatConfig {
   /// `shard.forward_chain.originate` — route this node's own runs as a
   /// forward chain instead of star. Null = unset (star).
   final bool? forwardChainOriginate;
+
+  /// `shard.local_route`. Null = unset (the daemon prefers this node).
+  final LocalRoute? localRoute;
 }
 
 class ConfigFile {
@@ -490,6 +510,9 @@ class ConfigFile {
       forwardChainOriginate: forwardChain is YamlMap
           ? forwardChain['originate'] as bool?
           : null,
+      localRoute: shard is YamlMap
+          ? LocalRoute.fromYaml(shard['local_route'])
+          : null,
     );
   }
 
@@ -506,6 +529,7 @@ class ConfigFile {
       'forward_chain',
       'originate',
     ], chat.forwardChainOriginate);
+    _setOrRemove(editor, ['shard', 'local_route'], chat.localRoute?.name);
   }
 
   /// Read config.yaml, let [change] edit it, and write it back.

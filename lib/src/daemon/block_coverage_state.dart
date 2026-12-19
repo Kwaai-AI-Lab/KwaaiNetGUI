@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chat/generated/kwaai.pb.dart' as pb;
 import '../chat/kwaai_rpc_client.dart';
+import 'config_file.dart';
+import 'features_state.dart';
 
 /// How long without an update before coverage is treated as stale.
 ///
@@ -227,8 +229,9 @@ class InferenceReadiness {
   };
 }
 
-/// Readiness of the daemon's model, from the cached coverage feed. Drops to
-/// unknown once the feed goes stale, without waiting for another update.
+/// Readiness of the daemon's model, from the cached coverage feed, judged
+/// the way `shard.local_route` routes. Drops to unknown once the feed goes
+/// stale, without waiting for another update.
 final inferenceReadinessProvider = Provider<InferenceReadiness>((ref) {
   final snap = ref.watch(blockCoverageProvider).valueOrNull;
   if (snap == null) return InferenceReadiness.unknown;
@@ -241,5 +244,12 @@ final inferenceReadinessProvider = Provider<InferenceReadiness>((ref) {
     ref.invalidateSelf,
   );
   ref.onDispose(timer.cancel);
-  return InferenceReadiness.of(snap.update);
+  final route =
+      ref.watch(chatConfigProvider).valueOrNull?.localRoute ??
+      LocalRoute.prefer;
+  return InferenceReadiness.of(
+    snap.update,
+    useSelf: route != LocalRoute.never,
+    usePeers: route != LocalRoute.only,
+  );
 });

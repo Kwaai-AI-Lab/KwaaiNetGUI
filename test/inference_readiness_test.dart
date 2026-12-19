@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kwaainet_gui/src/chat/generated/kwaai.pb.dart' as pb;
 import 'package:kwaainet_gui/src/chat/kwaai_rpc_client.dart';
 import 'package:kwaainet_gui/src/daemon/block_coverage_state.dart';
+import 'package:kwaainet_gui/src/daemon/config_file.dart';
+import 'package:kwaainet_gui/src/daemon/features_state.dart';
 import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
 import 'package:kwaainet_gui/src/ui/widgets/kwaai_chat_composer.dart';
 
@@ -124,10 +126,16 @@ void main() {
   });
 
   group('inferenceReadinessProvider', () {
-    ProviderContainer containerWith(CoverageSnapshot snap) {
+    ProviderContainer containerWith(
+      CoverageSnapshot snap, {
+      LocalRoute? route,
+    }) {
       final c = ProviderContainer(
         overrides: [
           blockCoverageProvider.overrideWith((ref) => Stream.value(snap)),
+          chatConfigProvider.overrideWith(
+            (ref) async => ChatConfig(localRoute: route),
+          ),
         ],
       );
       addTearDown(c.dispose);
@@ -141,6 +149,29 @@ void main() {
       await c.read(blockCoverageProvider.future);
       expect(c.read(inferenceReadinessProvider).level, ReadinessLevel.fragile);
     });
+
+    test(
+      'shard.local_route decides whether this node or peers count',
+      () async {
+        final update = _update([_self(0, 16), _peer(16, 32), _peer(16, 32)]);
+        Future<ReadinessLevel> levelFor(LocalRoute? route) async {
+          final c = containerWith(
+            CoverageSnapshot(update, DateTime.now()),
+            route: route,
+          );
+          await c.read(blockCoverageProvider.future);
+          await c.read(chatConfigProvider.future);
+          return c.read(inferenceReadinessProvider).level;
+        }
+
+        expect(await levelFor(null), ReadinessLevel.ready);
+        expect(await levelFor(LocalRoute.neutral), ReadinessLevel.ready);
+        // Never: blocks 0-15 have no peer at all.
+        expect(await levelFor(LocalRoute.never), ReadinessLevel.blocked);
+        // Only: this node does not serve 16-31.
+        expect(await levelFor(LocalRoute.only), ReadinessLevel.blocked);
+      },
+    );
 
     test('a stale snapshot is unknown, not its last colour', () async {
       final c = containerWith(
@@ -163,6 +194,8 @@ void main() {
         ),
       );
       await c.read(blockCoverageProvider.future);
+      // Loaded first: its arrival would re-emit the same level.
+      await c.read(chatConfigProvider.future);
       final levels = <ReadinessLevel>[];
       final sub = c.listen(
         inferenceReadinessProvider,
