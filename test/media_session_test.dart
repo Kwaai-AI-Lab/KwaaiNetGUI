@@ -107,18 +107,36 @@ void main() {
 
   group('DictationText', () {
     test('appends utterances after what was typed', () {
-      final t = DictationText('Draft: ');
+      var composer = 'Draft: ';
+      final t = DictationText(() => composer);
       t.partial('hello wor');
+      composer = t.text;
       expect(t.text, 'Draft: hello wor');
       t.finalText(' Hello world. ');
+      composer = t.text;
       t.partial('next');
+      composer = t.text;
       expect(t.text, 'Draft: Hello world. next');
       t.finalText('');
       expect(t.text, 'Draft: Hello world.');
     });
 
+    test('text typed while listening is kept', () {
+      var composer = '';
+      final t = DictationText(() => composer);
+      composer = 'https://x.y';
+      composer = (t..partial('sum')).text;
+      expect(composer, 'https://x.y sum');
+      composer = 'See https://x.y sum';
+      composer = (t..finalText('Summarise this.')).text;
+      expect(composer, 'See https://x.y Summarise this.');
+      composer = 'See https://x.y Summarise it.';
+      composer = (t..partial('thanks')).text;
+      expect(t.forget(), 'See https://x.y Summarise it.');
+    });
+
     test('an empty draft gets no leading space', () {
-      final t = DictationText('')..finalText('Hi.');
+      final t = DictationText(() => '')..finalText('Hi.');
       expect(t.text, 'Hi.');
     });
   });

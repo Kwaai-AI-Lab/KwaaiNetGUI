@@ -6471,15 +6471,18 @@ class SttTask extends $pb.GeneratedMessage {
 
 /// Text-to-speech. Send media_text as the text arrives; speech is returned
 /// a sentence at a time as media_chunks, each sentence announced by a
-/// SEGMENT_START event. A media_text with `end` set finishes the op.
+/// SEGMENT_START event. A media_text with `end` set finishes the op. The voice
+/// model starts loading when the op opens, so open it before the text is ready.
 class TtsTask extends $pb.GeneratedMessage {
   factory TtsTask({
     $core.String? voice,
     $core.double? speed,
+    $core.bool? quickStart,
   }) {
     final result = create();
     if (voice != null) result.voice = voice;
     if (speed != null) result.speed = speed;
+    if (quickStart != null) result.quickStart = quickStart;
     return result;
   }
 
@@ -6498,6 +6501,7 @@ class TtsTask extends $pb.GeneratedMessage {
       createEmptyInstance: create)
     ..aOS(1, _omitFieldNames ? '' : 'voice')
     ..aD(2, _omitFieldNames ? '' : 'speed', fieldType: $pb.PbFieldType.OF)
+    ..aOB(3, _omitFieldNames ? '' : 'quickStart')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6535,6 +6539,17 @@ class TtsTask extends $pb.GeneratedMessage {
   $core.bool hasSpeed() => $_has(1);
   @$pb.TagNumber(2)
   void clearSpeed() => $_clearField(2);
+
+  /// Speak the opening words before the first sentence is complete; config
+  /// default when unset.
+  @$pb.TagNumber(3)
+  $core.bool get quickStart => $_getBF(2);
+  @$pb.TagNumber(3)
+  set quickStart($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasQuickStart() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearQuickStart() => $_clearField(3);
 }
 
 class MediaText extends $pb.GeneratedMessage {

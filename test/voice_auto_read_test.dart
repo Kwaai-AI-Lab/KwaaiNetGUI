@@ -71,7 +71,7 @@ void main() {
 
   setUp(() {
     sinks = [];
-    startSpeech = (_, {voice}) async {
+    startSpeech = (_, {voice, quickStart}) async {
       final s = _Sink();
       sinks.add(s);
       return s;
@@ -133,5 +133,30 @@ void main() {
     await settle();
     await show(m);
     expect(sinks, hasLength(1));
+  });
+
+  group('loading the voice', () {
+    test('starts with the send, before the reply has text', () async {
+      await show(ChatMessage(role: 'assistant', text: '', streaming: true));
+      expect(sinks, hasLength(1));
+    });
+
+    test('off: waits for text, even when it arrives all at once', () async {
+      c.read(voicePreloadProvider.notifier).state = false;
+      final m = ChatMessage(role: 'assistant', text: '', streaming: true);
+      await show(m);
+      expect(sinks, isEmpty);
+      m
+        ..text = 'Hi.'
+        ..streaming = false;
+      await show(m);
+      expect('${sinks.single.text}', 'Hi.');
+      expect(sinks.single.ended, isTrue);
+
+      sinks.single.played();
+      await settle();
+      await show(m);
+      expect(sinks, hasLength(1), reason: 'read once');
+    });
   });
 }

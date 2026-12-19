@@ -42,10 +42,13 @@ class SpeechPlayback implements SpeechSink {
   static Future<SpeechPlayback> start(
     KwaaiRpcClient client, {
     String? voice,
+    bool? quickStart,
   }) async {
     await ensureAudioEngine();
     final op = await client.openMedia(
-      pb.MediaOpen(tts: pb.TtsTask(voice: voice)),
+      pb.MediaOpen(
+        tts: pb.TtsTask(voice: voice, quickStart: quickStart),
+      ),
     );
     return SpeechPlayback._(op);
   }

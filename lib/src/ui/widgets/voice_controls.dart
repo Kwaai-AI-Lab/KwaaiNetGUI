@@ -56,7 +56,7 @@ class MicButton extends ConsumerWidget {
 
   final TextEditingController controller;
 
-  /// Sends the composer; used when auto-send is on.
+  /// Sends the composer once an utterance ends, when the settings ask for it.
   final VoidCallback onAutoSend;
 
   void _setText(String t) {
@@ -74,6 +74,7 @@ class MicButton extends ConsumerWidget {
     final starting = ref.watch(
       voiceControllerProvider.select((s) => s.micStarting),
     );
+    final armed = ref.watch(voiceControllerProvider.select((s) => s.micArmed));
     final voice = ref.read(voiceControllerProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
     if (starting) {
@@ -87,24 +88,36 @@ class MicButton extends ConsumerWidget {
         onPressed: voice.cancelListening,
       );
     }
+    if (armed) {
+      return IconButton(
+        tooltip: 'Listening again after the reply — click to leave it off',
+        style: _compact(context.kwaai.accentPrimary),
+        icon: const Icon(Icons.mic_none, size: 20),
+        onPressed: voice.cancelListening,
+      );
+    }
+    final conversation = ref.watch(voiceMicRearmProvider) == MicRearm.always;
     return IconButton(
-      tooltip: listening ? 'Stop dictation' : 'Dictate',
+      tooltip: switch ((listening, conversation)) {
+        (true, true) => 'End the conversation (Esc)',
+        (true, false) => 'Stop dictation',
+        (false, true) => 'Start a conversation',
+        (false, false) => 'Dictate',
+      },
       isSelected: listening,
       style: _compact(
         listening ? context.kwaai.buttonDestructive : scheme.onSurfaceVariant,
       ),
       icon: Icon(listening ? Icons.mic : Icons.mic_none, size: 20),
       onPressed: () => listening
-          ? voice.stopListening()
+          ? (conversation ? voice.endConversation() : voice.stopListening())
           : runVoiceAction(
               context,
               ref,
               () => voice.startListening(
-                base: controller.text,
+                draft: () => controller.text,
                 onText: _setText,
-                onFinal: ref.read(voiceAutoSendProvider)
-                    ? (_) => onAutoSend()
-                    : null,
+                onSend: onAutoSend,
               ),
             ),
     );
@@ -130,10 +143,7 @@ class AutoReadToggle extends ConsumerWidget {
         final next = !on;
         await ref.read(settingsProvider).setVoiceAutoRead(next);
         ref.read(voiceAutoReadProvider.notifier).state = next;
-        if (!next) {
-          await ref.read(voiceControllerProvider.notifier).stopSpeaking();
-          return;
-        }
+        if (!next) return; // the controller falls silent
         final status = await ref.read(mediaStatusProvider.future);
         if (status != null && !status.ttsModelsPresent && context.mounted) {
           await offerModelDownload(context, ref, VoiceNeed.tts);

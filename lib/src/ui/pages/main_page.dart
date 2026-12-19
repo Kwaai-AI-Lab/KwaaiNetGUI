@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../chat/chat_history.dart';
@@ -629,7 +630,29 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
   bool _autofocused = false;
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  /// Esc ends a conversation, wherever the focus is: the composer loses it
+  /// while a reply streams.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        widget.path != ChatPath.shardRun ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
+    final voice = ref.read(voiceControllerProvider.notifier);
+    if (!voice.inConversation) return false;
+    unawaited(voice.endConversation());
+    return true;
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -641,9 +664,8 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
     final text = _controller.text.trim();
     final notifier = ref.read(chatTranscriptProvider(widget.path).notifier);
     if (text.isNotEmpty) {
-      // Anything still being transcribed would land in the cleared field.
-      ref.read(voiceControllerProvider.notifier).cancelListening();
       _controller.clear();
+      _composerCleared(sent: true);
       notifier.send(text);
     } else if (_continues) {
       notifier.continueLast();
@@ -668,9 +690,15 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
     _focusNode.requestFocus();
   }
 
+  /// Only the Chat tab's composer has the microphone.
+  void _composerCleared({required bool sent}) {
+    if (widget.path != ChatPath.shardRun) return;
+    ref.read(voiceControllerProvider.notifier).composerCleared(sent: sent);
+  }
+
   void _newChat() {
-    ref.read(voiceControllerProvider.notifier).cancelListening();
     _controller.clear();
+    _composerCleared(sent: false);
     ref.read(chatTranscriptProvider(widget.path).notifier).newChat();
     _focusNode.requestFocus();
   }
@@ -701,8 +729,9 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
     final continues =
         widget.path == ChatPath.shardRun && canContinue(transcript);
     final onSurface = Theme.of(context).colorScheme.onSurface;
-    final voiceOn =
-        widget.path == ChatPath.shardRun && ref.watch(voiceAvailableProvider);
+    final isChat = widget.path == ChatPath.shardRun;
+    final micOn = isChat && ref.watch(sttAvailableProvider);
+    final speakerOn = isChat && ref.watch(ttsAvailableProvider);
     ref.listen(voiceControllerProvider.select((s) => s.notice), (_, notice) {
       if (notice == null) return;
       showVoiceNotice(context, notice);
@@ -798,7 +827,7 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
                 ? null
                 : '${readiness.describe()}\n'
                       'Enter to send, Shift+Enter for newline',
-            beforeSend: voiceOn && connected
+            beforeSend: micOn && connected
                 ? MicButton(
                     controller: _controller,
                     onAutoSend: () {
@@ -810,7 +839,7 @@ class _ChatInputBarState extends ConsumerState<_ChatInputBar> {
                 : null,
           ),
         ),
-        if (voiceOn) ...[const SizedBox(width: 6), const AutoReadToggle()],
+        if (speakerOn) ...[const SizedBox(width: 6), const AutoReadToggle()],
       ],
     );
 
@@ -1083,7 +1112,7 @@ class _ChatTranscriptState extends ConsumerState<_ChatTranscript> {
                         !msg.streaming &&
                         msg.text.isNotEmpty &&
                         widget.path == ChatPath.shardRun &&
-                        ref.watch(voiceAvailableProvider))
+                        ref.watch(ttsAvailableProvider))
                       SpeakMessageButton(message: msg),
                     // Errors are not rendered inline — they surface in the
                     // full-width bar above the composer, where they get the
