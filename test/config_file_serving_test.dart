@@ -193,4 +193,26 @@ void main() {
       expect(chat.forwardChainOriginate, isTrue);
     });
   });
+
+  group('voice keys', () {
+    test('round-trip, and clearing leaves the rest of media alone', () {
+      final editor = YamlEditor('media:\n  stt:\n    model: base\n');
+      ConfigFile.applyVoice(editor, const VoiceConfig(ttsVoice: 'bm_george'));
+      var doc = loadYaml(editor.toString()) as YamlMap;
+      expect(ConfigFile.parseVoice(doc).ttsVoice, 'bm_george');
+
+      ConfigFile.applyVoice(editor, const VoiceConfig());
+      doc = loadYaml(editor.toString()) as YamlMap;
+      expect(ConfigFile.parseVoice(doc).ttsVoice, isNull);
+      expect((doc['media'] as YamlMap)['stt'], {'model': 'base'});
+    });
+
+    test('a Contribute apply does not touch them', () {
+      const yaml = 'media:\n  tts:\n    voice: ff_siwis\n';
+      expect(
+        ConfigFile.parseVoice(_write(yaml, _read(yaml))).ttsVoice,
+        'ff_siwis',
+      );
+    });
+  });
 }

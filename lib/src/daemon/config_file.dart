@@ -308,6 +308,15 @@ class ChatConfig {
   final bool? forwardChainOriginate;
 }
 
+/// The `media:` keys the GUI edits. The speech worker reads them only when
+/// it starts, so the GUI also sends the voice with each request.
+class VoiceConfig {
+  const VoiceConfig({this.ttsVoice});
+
+  /// `media.tts.voice`. Null = the daemon's default.
+  final String? ttsVoice;
+}
+
 class ConfigFile {
   ConfigFile._();
 
@@ -506,6 +515,36 @@ class ConfigFile {
       'forward_chain',
       'originate',
     ], chat.forwardChainOriginate);
+  }
+
+  static Future<VoiceConfig> loadVoice() async {
+    try {
+      final doc = _readDoc();
+      return doc == null ? const VoiceConfig() : parseVoice(doc);
+    } catch (e) {
+      _log('failed to parse config.yaml: $e — returning voice defaults');
+      return const VoiceConfig();
+    }
+  }
+
+  @visibleForTesting
+  static VoiceConfig parseVoice(YamlMap doc) {
+    final media = doc['media'];
+    final tts = media is YamlMap ? media['tts'] : null;
+    final voice = tts is YamlMap ? tts['voice'] : null;
+    return VoiceConfig(
+      ttsVoice: voice is String && voice.isNotEmpty ? voice : null,
+    );
+  }
+
+  /// Save the voice keys straight away, touching nothing else.
+  static Future<void> saveVoice(VoiceConfig voice) async {
+    _edit((editor) => applyVoice(editor, voice));
+  }
+
+  @visibleForTesting
+  static void applyVoice(YamlEditor editor, VoiceConfig voice) {
+    _setOrRemove(editor, ['media', 'tts', 'voice'], voice.ttsVoice);
   }
 
   /// Read config.yaml, let [change] edit it, and write it back.

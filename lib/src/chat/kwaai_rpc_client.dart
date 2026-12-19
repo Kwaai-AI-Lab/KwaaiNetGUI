@@ -666,15 +666,19 @@ class KwaaiRpcClient {
     return session.openMedia(open);
   }
 
-  /// The daemon's speech state. With [fetchModels] the call lasts as long as
-  /// the download, reporting through [onProgress] per file (total 0 when
-  /// unknown).
+  /// The daemon's speech state, for [ttsVoice] if given. With [fetchModels]
+  /// the call lasts as long as the download, reporting through [onProgress]
+  /// per file (total 0 when unknown).
   Future<pb.MediaStatus> mediaStatus({
     bool fetchModels = false,
+    String? ttsVoice,
     void Function(String file, int done, int total)? onProgress,
   }) async {
     final session = await _sessionOrInit();
-    var frames = session.mediaStatus(fetchModels: fetchModels);
+    var frames = session.mediaStatus(
+      fetchModels: fetchModels,
+      ttsVoice: ttsVoice,
+    );
     if (!fetchModels) frames = frames.timeout(const Duration(seconds: 10));
     pb.MediaStatus? reply;
     await for (final f in frames) {

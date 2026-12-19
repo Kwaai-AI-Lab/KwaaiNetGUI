@@ -7,9 +7,12 @@ import '../chat/chat_message.dart';
 import '../chat/chat_state.dart';
 import '../chat/generated/kwaai.pb.dart' as pb;
 import '../chat/kwaai_rpc_client.dart';
+import '../daemon/config_file.dart';
+import '../daemon/features_state.dart';
 import '../settings.dart';
 import 'voice_input.dart';
 import 'voice_output.dart';
+import 'voices.dart';
 
 /// The daemon's speech state, or null while disconnected or when the daemon
 /// predates speech.
@@ -19,8 +22,11 @@ final mediaStatusProvider = FutureProvider.autoDispose<pb.MediaStatus?>((
   final client = ref.watch(kwaaiRpcClientProvider);
   final conn = ref.watch(kwaaiRpcConnectionProvider).valueOrNull;
   if (conn != RpcConnection.connected) return null;
+  final voice = await ref.watch(voiceConfigProvider.future);
   try {
-    return await client.mediaStatus();
+    return await client.mediaStatus(
+      ttsVoice: voice.ttsVoice ?? defaultTtsVoice.id,
+    );
   } catch (_) {
     return null;
   }
@@ -127,12 +133,27 @@ class VoiceController extends Notifier<VoiceState> {
   final _finished = Expando<bool>();
   ChatMessage? _resume;
 
+  // The voice auto-read last reported as unusable.
+  String? _autoNoticed;
+
   bool get _micBusy => _listenPending || _dictation != null;
+
+  /// The reading voice, sent with each request: the speech worker reads its
+  /// config only at start, so leaving it unset could read in a stale voice.
+  Future<String> _ttsVoice() async =>
+      (await ConfigFile.loadVoice()).ttsVoice ?? defaultTtsVoice.id;
 
   /// Throws [VoiceUnavailable] or [VoiceModelsMissing].
   Future<void> _requireModels(VoiceNeed need) async {
-    final s = await _client.mediaStatus();
+    final voice = await _ttsVoice();
+    final s = await _client.mediaStatus(ttsVoice: voice);
     if (!s.available || !s.workerRunning) throw const VoiceUnavailable();
+    // A daemon predating voice choice answers for its own voice.
+    if (need == VoiceNeed.tts && s.ttsVoice != voice) {
+      throw const VoiceUnavailable(
+        'This KwaaiNet service cannot change voices; update it.',
+      );
+    }
     final ok = switch (need) {
       VoiceNeed.stt => s.sttModelsPresent,
       VoiceNeed.tts => s.ttsModelsPresent,
@@ -154,6 +175,7 @@ class VoiceController extends Notifier<VoiceState> {
     try {
       await _client.mediaStatus(
         fetchModels: true,
+        ttsVoice: await _ttsVoice(),
         onProgress: (file, done, total) => state = state.copyWith(
           download: () => ModelDownload(file, done, total),
         ),
@@ -268,7 +290,7 @@ class VoiceController extends Notifier<VoiceState> {
     state = state.copyWith(speaking: () => m);
     final SpeechSink p;
     try {
-      p = await startSpeech(_client);
+      p = await startSpeech(_client, voice: await _ttsVoice());
     } catch (e) {
       _speakPending = false;
       _noAuto[m] = true;
@@ -352,6 +374,25 @@ class VoiceController extends Notifier<VoiceState> {
     _autoMsg = m;
     // A continued reply resumes after what was already spoken.
     _autoSent = _spoken[m] ?? 0;
+    try {
+      await _requireModels(VoiceNeed.tts);
+    } catch (e) {
+      _noAuto[m] = true;
+      if (!identical(_autoMsg, m)) return;
+      _autoMsg = null;
+      // Once per voice, not on every reply.
+      final voice = await _ttsVoice();
+      if (_autoNoticed != voice) {
+        _autoNoticed = voice;
+        state = state.copyWith(
+          notice: () => e is VoiceModelsMissing
+              ? 'The reading voice is not downloaded yet. Use a reply\'s '
+                    'speaker button to download it.'
+              : '$e',
+        );
+      }
+      return;
+    }
     final p = await _startPlayback(m);
     if (p == null || !identical(_autoMsg, m)) {
       if (identical(_autoMsg, m)) _autoMsg = null;
@@ -378,9 +419,12 @@ class VoiceController extends Notifier<VoiceState> {
 /// The daemon has no speech service running: not built with voice, turned
 /// off with `media.enabled`, or still starting.
 class VoiceUnavailable implements Exception {
-  const VoiceUnavailable();
+  const VoiceUnavailable([
+    this.message = 'The speech service is not running on the node.',
+  ]);
+  final String message;
   @override
-  String toString() => 'The speech service is not running on the node.';
+  String toString() => message;
 }
 
 /// Starts speech for one reply; tests swap in a fake.

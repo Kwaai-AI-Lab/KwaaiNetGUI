@@ -101,6 +101,7 @@ class FeaturesDraftNotifier extends Notifier<ConfigSnapshot?> {
   /// back to `shard serve`.
   void setStartBlock(int? v) =>
       _update((s) => s.copyWith(startBlock: v, startBlockAuto: false));
+
   /// An emptied start-block field: back to the file's placement if that was
   /// automatic (so the recorded range survives), else unplaced.
   void clearStartBlock(ConfigSnapshot onDisk) => _update(
@@ -201,4 +202,10 @@ final restartNeededProvider = NotifierProvider<RestartNeededNotifier, bool>(
 /// [ConfigFile.saveChat]); invalidate after writing.
 final chatConfigProvider = FutureProvider<ChatConfig>((ref) async {
   return ConfigFile.loadChat();
+});
+
+/// The voice keys, as on disk. Saved straight away (see
+/// [ConfigFile.saveVoice]); invalidate after writing.
+final voiceConfigProvider = FutureProvider<VoiceConfig>((ref) async {
+  return ConfigFile.loadVoice();
 });
