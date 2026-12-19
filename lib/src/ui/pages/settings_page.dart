@@ -1420,6 +1420,7 @@ const List<String> _knownModels = [
   'mistralai/Mistral-7B-Instruct-v0.3',
   'Qwen/Qwen2.5-7B-Instruct',
   'microsoft/Phi-3-mini-4k-instruct',
+  'unsloth/Mistral-Small-24B-Instruct-2501',
 ];
 
 /// Sentinel value used by the Model dropdown to represent "Other…" — when
@@ -2393,15 +2394,18 @@ class _ModelPickerState extends State<_ModelPicker> {
       children: [
         dropdown,
         const SizedBox(width: 8),
-        SizedBox(
-          width: 220,
-          child: KwaaiTextField(
-            controller: _otherController,
-            enabled: widget.enabled,
-            hintText: 'e.g. some-org/some-model',
-            onChanged: widget.onChanged,
-            onSubmitted: widget.onChanged,
-            onEditingComplete: () => widget.onChanged(_otherController.text),
+        // Wide enough for a full org/model id; shrinks if the card is narrower.
+        Flexible(
+          child: SizedBox(
+            width: 420,
+            child: KwaaiTextField(
+              controller: _otherController,
+              enabled: widget.enabled,
+              hintText: 'e.g. some-org/some-model',
+              onChanged: widget.onChanged,
+              onSubmitted: widget.onChanged,
+              onEditingComplete: () => widget.onChanged(_otherController.text),
+            ),
           ),
         ),
       ],
