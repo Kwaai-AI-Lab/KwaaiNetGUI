@@ -55,7 +55,7 @@ class KwaaiStatusBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final ext = context.kwaai;
     final color = switch (severity) {
-      KwaaiStatusSeverity.info => ext.statusTransitioning,
+      KwaaiStatusSeverity.info => ext.accentPrimary,
       KwaaiStatusSeverity.warning => ext.statusTransitioning,
       KwaaiStatusSeverity.error => ext.buttonDestructive,
     };

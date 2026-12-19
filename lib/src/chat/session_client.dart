@@ -959,6 +959,22 @@ class SessionClient {
     return MediaOperation._(this, id, frames);
   }
 
+  /// Model downloads on the daemon's machine: the current list, then a new
+  /// one on every change, until [cancel]led.
+  ({int? id, Stream<pb.DownloadsUpdate> updates}) downloadsSubscribe() {
+    final frames = _open(
+      (id) => pb.ClientFrame()
+        ..id = Int64(id)
+        ..downloads = pb.DownloadsRequest(subscribe: true),
+    );
+    return (
+      id: _closed ? null : _nextId - 1,
+      updates: frames
+          .where((f) => f.whichBody() == pb.ServerFrame_Body.downloads)
+          .map((f) => f.downloads),
+    );
+  }
+
   /// `media_status`; with [fetchModels] the frames also carry download
   /// progress events before the final status.
   Stream<pb.ServerFrame> mediaStatus({bool fetchModels = false}) => _open(

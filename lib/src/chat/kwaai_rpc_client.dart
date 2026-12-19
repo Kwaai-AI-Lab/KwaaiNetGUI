@@ -647,6 +647,19 @@ class KwaaiRpcClient {
     return session.ragIngest(file: file, kb: kb, docName: docName);
   }
 
+  /// Live model-download feed; the daemon-side op is cancelled when the
+  /// listener unsubscribes.
+  Stream<pb.DownloadsUpdate> downloadsStream() async* {
+    final session = await _sessionOrInit();
+    final op = session.downloadsSubscribe();
+    try {
+      yield* op.updates;
+    } finally {
+      final id = op.id;
+      if (id != null) await cancelOperation(id);
+    }
+  }
+
   /// Open a speech op; see [SessionClient.openMedia].
   Future<MediaOperation> openMedia(pb.MediaOpen open) async {
     final session = await _sessionOrInit();

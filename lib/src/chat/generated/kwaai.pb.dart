@@ -42,6 +42,7 @@ enum ClientFrame_Body {
   mediaChunk,
   mediaText,
   mediaStatus,
+  downloads,
   notSet
 }
 
@@ -81,6 +82,7 @@ class ClientFrame extends $pb.GeneratedMessage {
     MediaChunk? mediaChunk,
     MediaText? mediaText,
     MediaStatusRequest? mediaStatus,
+    DownloadsRequest? downloads,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -104,6 +106,7 @@ class ClientFrame extends $pb.GeneratedMessage {
     if (mediaChunk != null) result.mediaChunk = mediaChunk;
     if (mediaText != null) result.mediaText = mediaText;
     if (mediaStatus != null) result.mediaStatus = mediaStatus;
+    if (downloads != null) result.downloads = downloads;
     return result;
   }
 
@@ -137,6 +140,7 @@ class ClientFrame extends $pb.GeneratedMessage {
     31: ClientFrame_Body.mediaChunk,
     32: ClientFrame_Body.mediaText,
     33: ClientFrame_Body.mediaStatus,
+    34: ClientFrame_Body.downloads,
     0: ClientFrame_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -163,7 +167,8 @@ class ClientFrame extends $pb.GeneratedMessage {
       30,
       31,
       32,
-      33
+      33,
+      34
     ])
     ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'id', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -208,6 +213,8 @@ class ClientFrame extends $pb.GeneratedMessage {
         subBuilder: MediaText.create)
     ..aOM<MediaStatusRequest>(33, _omitFieldNames ? '' : 'mediaStatus',
         subBuilder: MediaStatusRequest.create)
+    ..aOM<DownloadsRequest>(34, _omitFieldNames ? '' : 'downloads',
+        subBuilder: DownloadsRequest.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -249,6 +256,7 @@ class ClientFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
   @$pb.TagNumber(33)
+  @$pb.TagNumber(34)
   ClientFrame_Body whichBody() => _ClientFrame_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -270,6 +278,7 @@ class ClientFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
   @$pb.TagNumber(33)
+  @$pb.TagNumber(34)
   void clearBody() => $_clearField($_whichOneof(0));
 
   /// Operation correlation id. Pick any non-zero value unused by an
@@ -511,7 +520,8 @@ class ClientFrame extends $pb.GeneratedMessage {
 
   /// Opens a media op (speech-to-text, text-to-speech). Replies are
   /// media_event / media_chunk bodies on the same id, then Done.
-  /// Builds without the `voice` feature answer UNIMPLEMENTED.
+  /// UNAVAILABLE when the worker is not running, including builds
+  /// without the `voice` feature (MediaStatus.available tells which).
   @$pb.TagNumber(30)
   MediaOpen get mediaOpen => $_getN(17);
   @$pb.TagNumber(30)
@@ -559,6 +569,20 @@ class ClientFrame extends $pb.GeneratedMessage {
   void clearMediaStatus() => $_clearField(33);
   @$pb.TagNumber(33)
   MediaStatusRequest ensureMediaStatus() => $_ensure(20);
+
+  /// Model downloads running on this node, from any of its processes.
+  /// One DownloadsUpdate (then Done), or with subscribe one per change
+  /// until cancelled.
+  @$pb.TagNumber(34)
+  DownloadsRequest get downloads => $_getN(21);
+  @$pb.TagNumber(34)
+  set downloads(DownloadsRequest value) => $_setField(34, value);
+  @$pb.TagNumber(34)
+  $core.bool hasDownloads() => $_has(21);
+  @$pb.TagNumber(34)
+  void clearDownloads() => $_clearField(34);
+  @$pb.TagNumber(34)
+  DownloadsRequest ensureDownloads() => $_ensure(21);
 }
 
 enum ServerFrame_Body {
@@ -583,6 +607,7 @@ enum ServerFrame_Body {
   mediaEvent,
   mediaChunk,
   mediaStatus,
+  downloads,
   notSet
 }
 
@@ -613,6 +638,7 @@ class ServerFrame extends $pb.GeneratedMessage {
     MediaEvent? mediaEvent,
     MediaChunk? mediaChunk,
     MediaStatus? mediaStatus,
+    DownloadsUpdate? downloads,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -637,6 +663,7 @@ class ServerFrame extends $pb.GeneratedMessage {
     if (mediaEvent != null) result.mediaEvent = mediaEvent;
     if (mediaChunk != null) result.mediaChunk = mediaChunk;
     if (mediaStatus != null) result.mediaStatus = mediaStatus;
+    if (downloads != null) result.downloads = downloads;
     return result;
   }
 
@@ -671,6 +698,7 @@ class ServerFrame extends $pb.GeneratedMessage {
     30: ServerFrame_Body.mediaEvent,
     31: ServerFrame_Body.mediaChunk,
     32: ServerFrame_Body.mediaStatus,
+    33: ServerFrame_Body.downloads,
     0: ServerFrame_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -698,7 +726,8 @@ class ServerFrame extends $pb.GeneratedMessage {
       29,
       30,
       31,
-      32
+      32,
+      33
     ])
     ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'id', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -742,6 +771,8 @@ class ServerFrame extends $pb.GeneratedMessage {
         subBuilder: MediaChunk.create)
     ..aOM<MediaStatus>(32, _omitFieldNames ? '' : 'mediaStatus',
         subBuilder: MediaStatus.create)
+    ..aOM<DownloadsUpdate>(33, _omitFieldNames ? '' : 'downloads',
+        subBuilder: DownloadsUpdate.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -784,6 +815,7 @@ class ServerFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
   ServerFrame_Body whichBody() => _ServerFrame_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -806,6 +838,7 @@ class ServerFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -1086,6 +1119,18 @@ class ServerFrame extends $pb.GeneratedMessage {
   void clearMediaStatus() => $_clearField(32);
   @$pb.TagNumber(32)
   MediaStatus ensureMediaStatus() => $_ensure(21);
+
+  /// Reply to DownloadsRequest.
+  @$pb.TagNumber(33)
+  DownloadsUpdate get downloads => $_getN(22);
+  @$pb.TagNumber(33)
+  set downloads(DownloadsUpdate value) => $_setField(33, value);
+  @$pb.TagNumber(33)
+  $core.bool hasDownloads() => $_has(22);
+  @$pb.TagNumber(33)
+  void clearDownloads() => $_clearField(33);
+  @$pb.TagNumber(33)
+  DownloadsUpdate ensureDownloads() => $_ensure(22);
 }
 
 /// Whether a shard_run resumed its conversation's session on the hops
@@ -7259,6 +7304,257 @@ class WorkerOut extends $pb.GeneratedMessage {
   void clearStatus() => $_clearField(3);
   @$pb.TagNumber(3)
   MediaStatus ensureStatus() => $_ensure(2);
+}
+
+class DownloadsRequest extends $pb.GeneratedMessage {
+  factory DownloadsRequest({
+    $core.bool? subscribe,
+  }) {
+    final result = create();
+    if (subscribe != null) result.subscribe = subscribe;
+    return result;
+  }
+
+  DownloadsRequest._();
+
+  factory DownloadsRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DownloadsRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DownloadsRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'subscribe')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DownloadsRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DownloadsRequest copyWith(void Function(DownloadsRequest) updates) =>
+      super.copyWith((message) => updates(message as DownloadsRequest))
+          as DownloadsRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DownloadsRequest create() => DownloadsRequest._();
+  @$core.override
+  DownloadsRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DownloadsRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DownloadsRequest>(create);
+  static DownloadsRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.bool get subscribe => $_getBF(0);
+  @$pb.TagNumber(1)
+  set subscribe($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSubscribe() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSubscribe() => $_clearField(1);
+}
+
+/// Every download in progress, plus failures from the last few minutes.
+/// An empty list means nothing is downloading.
+class DownloadsUpdate extends $pb.GeneratedMessage {
+  factory DownloadsUpdate({
+    $core.Iterable<Download>? downloads,
+  }) {
+    final result = create();
+    if (downloads != null) result.downloads.addAll(downloads);
+    return result;
+  }
+
+  DownloadsUpdate._();
+
+  factory DownloadsUpdate.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory DownloadsUpdate.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'DownloadsUpdate',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..pPM<Download>(1, _omitFieldNames ? '' : 'downloads',
+        subBuilder: Download.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DownloadsUpdate clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  DownloadsUpdate copyWith(void Function(DownloadsUpdate) updates) =>
+      super.copyWith((message) => updates(message as DownloadsUpdate))
+          as DownloadsUpdate;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static DownloadsUpdate create() => DownloadsUpdate._();
+  @$core.override
+  DownloadsUpdate createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static DownloadsUpdate getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<DownloadsUpdate>(create);
+  static DownloadsUpdate? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<Download> get downloads => $_getList(0);
+}
+
+class Download extends $pb.GeneratedMessage {
+  factory Download({
+    $core.String? label,
+    $core.String? file,
+    $core.int? fileIndex,
+    $core.int? fileCount,
+    $fixnum.Int64? done,
+    $fixnum.Int64? total,
+    $fixnum.Int64? startedUnix,
+    $core.String? error,
+  }) {
+    final result = create();
+    if (label != null) result.label = label;
+    if (file != null) result.file = file;
+    if (fileIndex != null) result.fileIndex = fileIndex;
+    if (fileCount != null) result.fileCount = fileCount;
+    if (done != null) result.done = done;
+    if (total != null) result.total = total;
+    if (startedUnix != null) result.startedUnix = startedUnix;
+    if (error != null) result.error = error;
+    return result;
+  }
+
+  Download._();
+
+  factory Download.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory Download.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'Download',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'label')
+    ..aOS(2, _omitFieldNames ? '' : 'file')
+    ..aI(3, _omitFieldNames ? '' : 'fileIndex', fieldType: $pb.PbFieldType.OU3)
+    ..aI(4, _omitFieldNames ? '' : 'fileCount', fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(5, _omitFieldNames ? '' : 'done', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(6, _omitFieldNames ? '' : 'total', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(
+        7, _omitFieldNames ? '' : 'startedUnix', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aOS(8, _omitFieldNames ? '' : 'error')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Download clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  Download copyWith(void Function(Download) updates) =>
+      super.copyWith((message) => updates(message as Download)) as Download;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static Download create() => Download._();
+  @$core.override
+  Download createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static Download getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Download>(create);
+  static Download? _defaultInstance;
+
+  /// What is being fetched, e.g. "unsloth/Llama-3.1-8B-Instruct blocks
+  /// [0, 16)" or "speech models".
+  @$pb.TagNumber(1)
+  $core.String get label => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set label($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLabel() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLabel() => $_clearField(1);
+
+  /// The file in flight, and its 1-based place among the files to fetch.
+  @$pb.TagNumber(2)
+  $core.String get file => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set file($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasFile() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearFile() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get fileIndex => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set fileIndex($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFileIndex() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFileIndex() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get fileCount => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set fileCount($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasFileCount() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearFileCount() => $_clearField(4);
+
+  /// Bytes of `file` so far; total is 0 when the server sent no length.
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get done => $_getI64(4);
+  @$pb.TagNumber(5)
+  set done($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasDone() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearDone() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get total => $_getI64(5);
+  @$pb.TagNumber(6)
+  set total($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTotal() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTotal() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get startedUnix => $_getI64(6);
+  @$pb.TagNumber(7)
+  set startedUnix($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasStartedUnix() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearStartedUnix() => $_clearField(7);
+
+  /// Set when the download failed; it stays listed for a few minutes.
+  @$pb.TagNumber(8)
+  $core.String get error => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set error($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasError() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearError() => $_clearField(8);
 }
 
 const $core.bool _omitFieldNames =

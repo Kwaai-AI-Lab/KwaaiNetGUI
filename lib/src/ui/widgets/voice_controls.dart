@@ -26,14 +26,7 @@ Future<void> runVoiceAction(
   try {
     await action();
   } on VoiceModelsMissing catch (e) {
-    if (!context.mounted) return;
-    final fetched = await showDialog<bool>(
-      context: context,
-      builder: (_) => _ModelDownloadDialog(need: e.need),
-    );
-    if (fetched == true && context.mounted) {
-      await runVoiceAction(context, ref, action);
-    }
+    if (context.mounted) await offerModelDownload(context, ref, e.need);
   } on MicPermissionDenied {
     if (context.mounted) {
       showVoiceNotice(
@@ -143,10 +136,7 @@ class AutoReadToggle extends ConsumerWidget {
         }
         final status = await ref.read(mediaStatusProvider.future);
         if (status != null && !status.ttsModelsPresent && context.mounted) {
-          await showDialog<bool>(
-            context: context,
-            builder: (_) => const _ModelDownloadDialog(need: VoiceNeed.tts),
-          );
+          await offerModelDownload(context, ref, VoiceNeed.tts);
         }
       },
     );
@@ -186,104 +176,50 @@ class SpeakMessageButton extends ConsumerWidget {
   }
 }
 
-/// Offers the one-time model download, then shows its progress. Pops true
-/// once the models are in place.
-class _ModelDownloadDialog extends ConsumerStatefulWidget {
-  const _ModelDownloadDialog({required this.need});
-
-  final VoiceNeed need;
-
-  @override
-  ConsumerState<_ModelDownloadDialog> createState() =>
-      _ModelDownloadDialogState();
-}
-
-class _ModelDownloadDialogState extends ConsumerState<_ModelDownloadDialog> {
-  bool _started = false;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    // Reopened while a download runs: follow it.
-    if (ref.read(voiceControllerProvider).download != null) {
-      _started = true;
-      _follow();
-    }
+/// Asks before the one-time model download, then runs it in the background;
+/// its progress shows in the app's downloads bar.
+Future<void> offerModelDownload(
+  BuildContext context,
+  WidgetRef ref,
+  VoiceNeed need,
+) async {
+  final voice = ref.read(voiceControllerProvider.notifier);
+  if (ref.read(voiceControllerProvider).download != null) {
+    showVoiceNotice(context, 'Voice models are still downloading.');
+    return;
   }
-
-  Future<void> _fetch() async {
-    setState(() {
-      _started = true;
-      _error = null;
-    });
-    await _follow();
-  }
-
-  Future<void> _follow() async {
-    try {
-      await ref.read(voiceControllerProvider.notifier).fetchModels();
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final download = ref.watch(
-      voiceControllerProvider.select((s) => s.download),
-    );
-    final what = switch (widget.need) {
-      VoiceNeed.stt => 'Dictation',
-      VoiceNeed.tts => 'Reading replies aloud',
-    };
-    final busy = _started && _error == null;
-    return AlertDialog(
+  final what = switch (need) {
+    VoiceNeed.stt => 'Dictation',
+    VoiceNeed.tts => 'Reading replies aloud',
+  };
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
       title: const Text('Download voice models?'),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '$what runs in the KwaaiNet service and needs its speech '
-              'models (about 500 MB, downloaded once from Hugging Face).',
-            ),
-            if (busy) ...[
-              const SizedBox(height: 16),
-              LinearProgressIndicator(value: download?.fraction),
-              const SizedBox(height: 6),
-              Text(
-                download == null || download.file.isEmpty
-                    ? 'Starting…'
-                    : download.file,
-                style: Theme.of(context).textTheme.bodySmall,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-          ],
-        ),
+      content: Text(
+        '$what runs in the KwaaiNet service and needs its speech models '
+        '(about 500 MB, downloaded once from Hugging Face).',
       ),
       actions: [
-        // Hiding leaves the download running in the service.
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(busy ? 'Hide' : 'Not now'),
+          child: const Text('Not now'),
         ),
         FilledButton(
-          onPressed: busy ? null : _fetch,
-          child: Text(_error == null ? 'Download' : 'Retry'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Download'),
         ),
       ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    await voice.fetchModels();
+    messenger?.showSnackBar(
+      const SnackBar(content: Text('Voice models are ready.')),
     );
+  } catch (e) {
+    messenger?.showSnackBar(SnackBar(content: Text('$e')));
   }
 }
