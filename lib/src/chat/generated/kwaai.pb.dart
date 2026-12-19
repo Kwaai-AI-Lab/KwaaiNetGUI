@@ -38,6 +38,10 @@ enum ClientFrame_Body {
   ragIngestData,
   ragDelete,
   dhtRecords,
+  mediaOpen,
+  mediaChunk,
+  mediaText,
+  mediaStatus,
   notSet
 }
 
@@ -73,6 +77,10 @@ class ClientFrame extends $pb.GeneratedMessage {
     RagIngestData? ragIngestData,
     RagDeleteRequest? ragDelete,
     DhtRecordsRequest? dhtRecords,
+    MediaOpen? mediaOpen,
+    MediaChunk? mediaChunk,
+    MediaText? mediaText,
+    MediaStatusRequest? mediaStatus,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -92,6 +100,10 @@ class ClientFrame extends $pb.GeneratedMessage {
     if (ragIngestData != null) result.ragIngestData = ragIngestData;
     if (ragDelete != null) result.ragDelete = ragDelete;
     if (dhtRecords != null) result.dhtRecords = dhtRecords;
+    if (mediaOpen != null) result.mediaOpen = mediaOpen;
+    if (mediaChunk != null) result.mediaChunk = mediaChunk;
+    if (mediaText != null) result.mediaText = mediaText;
+    if (mediaStatus != null) result.mediaStatus = mediaStatus;
     return result;
   }
 
@@ -121,13 +133,38 @@ class ClientFrame extends $pb.GeneratedMessage {
     24: ClientFrame_Body.ragIngestData,
     25: ClientFrame_Body.ragDelete,
     26: ClientFrame_Body.dhtRecords,
+    30: ClientFrame_Body.mediaOpen,
+    31: ClientFrame_Body.mediaChunk,
+    32: ClientFrame_Body.mediaText,
+    33: ClientFrame_Body.mediaStatus,
     0: ClientFrame_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ClientFrame',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
       createEmptyInstance: create)
-    ..oo(0, [10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26])
+    ..oo(0, [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      30,
+      31,
+      32,
+      33
+    ])
     ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'id', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
     ..aOM<PingRequest>(10, _omitFieldNames ? '' : 'ping',
@@ -163,6 +200,14 @@ class ClientFrame extends $pb.GeneratedMessage {
         subBuilder: RagDeleteRequest.create)
     ..aOM<DhtRecordsRequest>(26, _omitFieldNames ? '' : 'dhtRecords',
         subBuilder: DhtRecordsRequest.create)
+    ..aOM<MediaOpen>(30, _omitFieldNames ? '' : 'mediaOpen',
+        subBuilder: MediaOpen.create)
+    ..aOM<MediaChunk>(31, _omitFieldNames ? '' : 'mediaChunk',
+        subBuilder: MediaChunk.create)
+    ..aOM<MediaText>(32, _omitFieldNames ? '' : 'mediaText',
+        subBuilder: MediaText.create)
+    ..aOM<MediaStatusRequest>(33, _omitFieldNames ? '' : 'mediaStatus',
+        subBuilder: MediaStatusRequest.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -200,6 +245,10 @@ class ClientFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
   ClientFrame_Body whichBody() => _ClientFrame_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -217,6 +266,10 @@ class ClientFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(24)
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
+  @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
   void clearBody() => $_clearField($_whichOneof(0));
 
   /// Operation correlation id. Pick any non-zero value unused by an
@@ -455,6 +508,57 @@ class ClientFrame extends $pb.GeneratedMessage {
   void clearDhtRecords() => $_clearField(26);
   @$pb.TagNumber(26)
   DhtRecordsRequest ensureDhtRecords() => $_ensure(16);
+
+  /// Opens a media op (speech-to-text, text-to-speech). Replies are
+  /// media_event / media_chunk bodies on the same id, then Done.
+  /// Builds without the `voice` feature answer UNIMPLEMENTED.
+  @$pb.TagNumber(30)
+  MediaOpen get mediaOpen => $_getN(17);
+  @$pb.TagNumber(30)
+  set mediaOpen(MediaOpen value) => $_setField(30, value);
+  @$pb.TagNumber(30)
+  $core.bool hasMediaOpen() => $_has(17);
+  @$pb.TagNumber(30)
+  void clearMediaOpen() => $_clearField(30);
+  @$pb.TagNumber(30)
+  MediaOpen ensureMediaOpen() => $_ensure(17);
+
+  /// Input for an open media op, e.g. microphone PCM for STT.
+  @$pb.TagNumber(31)
+  MediaChunk get mediaChunk => $_getN(18);
+  @$pb.TagNumber(31)
+  set mediaChunk(MediaChunk value) => $_setField(31, value);
+  @$pb.TagNumber(31)
+  $core.bool hasMediaChunk() => $_has(18);
+  @$pb.TagNumber(31)
+  void clearMediaChunk() => $_clearField(31);
+  @$pb.TagNumber(31)
+  MediaChunk ensureMediaChunk() => $_ensure(18);
+
+  /// Text for an open TTS op, appended as reply tokens arrive.
+  @$pb.TagNumber(32)
+  MediaText get mediaText => $_getN(19);
+  @$pb.TagNumber(32)
+  set mediaText(MediaText value) => $_setField(32, value);
+  @$pb.TagNumber(32)
+  $core.bool hasMediaText() => $_has(19);
+  @$pb.TagNumber(32)
+  void clearMediaText() => $_clearField(32);
+  @$pb.TagNumber(32)
+  MediaText ensureMediaText() => $_ensure(19);
+
+  /// Which media models are present and loaded. One media_status
+  /// reply, then Done; with fetch_models, MODEL_PROGRESS events first.
+  @$pb.TagNumber(33)
+  MediaStatusRequest get mediaStatus => $_getN(20);
+  @$pb.TagNumber(33)
+  set mediaStatus(MediaStatusRequest value) => $_setField(33, value);
+  @$pb.TagNumber(33)
+  $core.bool hasMediaStatus() => $_has(20);
+  @$pb.TagNumber(33)
+  void clearMediaStatus() => $_clearField(33);
+  @$pb.TagNumber(33)
+  MediaStatusRequest ensureMediaStatus() => $_ensure(20);
 }
 
 enum ServerFrame_Body {
@@ -476,6 +580,9 @@ enum ServerFrame_Body {
   ragDelete,
   dhtRecords,
   conversationCache,
+  mediaEvent,
+  mediaChunk,
+  mediaStatus,
   notSet
 }
 
@@ -503,6 +610,9 @@ class ServerFrame extends $pb.GeneratedMessage {
     RagDeleteReply? ragDelete,
     DhtRecordsReply? dhtRecords,
     ConversationCache? conversationCache,
+    MediaEvent? mediaEvent,
+    MediaChunk? mediaChunk,
+    MediaStatus? mediaStatus,
   }) {
     final result = create();
     if (id != null) result.id = id;
@@ -524,6 +634,9 @@ class ServerFrame extends $pb.GeneratedMessage {
     if (ragDelete != null) result.ragDelete = ragDelete;
     if (dhtRecords != null) result.dhtRecords = dhtRecords;
     if (conversationCache != null) result.conversationCache = conversationCache;
+    if (mediaEvent != null) result.mediaEvent = mediaEvent;
+    if (mediaChunk != null) result.mediaChunk = mediaChunk;
+    if (mediaStatus != null) result.mediaStatus = mediaStatus;
     return result;
   }
 
@@ -555,6 +668,9 @@ class ServerFrame extends $pb.GeneratedMessage {
     25: ServerFrame_Body.ragDelete,
     26: ServerFrame_Body.dhtRecords,
     29: ServerFrame_Body.conversationCache,
+    30: ServerFrame_Body.mediaEvent,
+    31: ServerFrame_Body.mediaChunk,
+    32: ServerFrame_Body.mediaStatus,
     0: ServerFrame_Body.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -579,7 +695,10 @@ class ServerFrame extends $pb.GeneratedMessage {
       24,
       25,
       26,
-      29
+      29,
+      30,
+      31,
+      32
     ])
     ..a<$fixnum.Int64>(1, _omitFieldNames ? '' : 'id', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -617,6 +736,12 @@ class ServerFrame extends $pb.GeneratedMessage {
         subBuilder: DhtRecordsReply.create)
     ..aOM<ConversationCache>(29, _omitFieldNames ? '' : 'conversationCache',
         subBuilder: ConversationCache.create)
+    ..aOM<MediaEvent>(30, _omitFieldNames ? '' : 'mediaEvent',
+        subBuilder: MediaEvent.create)
+    ..aOM<MediaChunk>(31, _omitFieldNames ? '' : 'mediaChunk',
+        subBuilder: MediaChunk.create)
+    ..aOM<MediaStatus>(32, _omitFieldNames ? '' : 'mediaStatus',
+        subBuilder: MediaStatus.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -656,6 +781,9 @@ class ServerFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(29)
+  @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
   ServerFrame_Body whichBody() => _ServerFrame_BodyByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(10)
   @$pb.TagNumber(11)
@@ -675,6 +803,9 @@ class ServerFrame extends $pb.GeneratedMessage {
   @$pb.TagNumber(25)
   @$pb.TagNumber(26)
   @$pb.TagNumber(29)
+  @$pb.TagNumber(30)
+  @$pb.TagNumber(31)
+  @$pb.TagNumber(32)
   void clearBody() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -919,6 +1050,42 @@ class ServerFrame extends $pb.GeneratedMessage {
   void clearConversationCache() => $_clearField(29);
   @$pb.TagNumber(29)
   ConversationCache ensureConversationCache() => $_ensure(18);
+
+  /// Speech start/end, transcripts, TTS segment starts, model progress.
+  @$pb.TagNumber(30)
+  MediaEvent get mediaEvent => $_getN(19);
+  @$pb.TagNumber(30)
+  set mediaEvent(MediaEvent value) => $_setField(30, value);
+  @$pb.TagNumber(30)
+  $core.bool hasMediaEvent() => $_has(19);
+  @$pb.TagNumber(30)
+  void clearMediaEvent() => $_clearField(30);
+  @$pb.TagNumber(30)
+  MediaEvent ensureMediaEvent() => $_ensure(19);
+
+  /// Output of a media op, e.g. synthesized speech.
+  @$pb.TagNumber(31)
+  MediaChunk get mediaChunk => $_getN(20);
+  @$pb.TagNumber(31)
+  set mediaChunk(MediaChunk value) => $_setField(31, value);
+  @$pb.TagNumber(31)
+  $core.bool hasMediaChunk() => $_has(20);
+  @$pb.TagNumber(31)
+  void clearMediaChunk() => $_clearField(31);
+  @$pb.TagNumber(31)
+  MediaChunk ensureMediaChunk() => $_ensure(20);
+
+  /// Reply to MediaStatusRequest.
+  @$pb.TagNumber(32)
+  MediaStatus get mediaStatus => $_getN(21);
+  @$pb.TagNumber(32)
+  set mediaStatus(MediaStatus value) => $_setField(32, value);
+  @$pb.TagNumber(32)
+  $core.bool hasMediaStatus() => $_has(21);
+  @$pb.TagNumber(32)
+  void clearMediaStatus() => $_clearField(32);
+  @$pb.TagNumber(32)
+  MediaStatus ensureMediaStatus() => $_ensure(21);
 }
 
 /// Whether a shard_run resumed its conversation's session on the hops
@@ -6088,6 +6255,1010 @@ class ChatToken extends $pb.GeneratedMessage {
   $core.bool hasFinishReason() => $_has(2);
   @$pb.TagNumber(3)
   void clearFinishReason() => $_clearField(3);
+}
+
+enum MediaOpen_Task { stt, tts, notSet }
+
+class MediaOpen extends $pb.GeneratedMessage {
+  factory MediaOpen({
+    SttTask? stt,
+    TtsTask? tts,
+  }) {
+    final result = create();
+    if (stt != null) result.stt = stt;
+    if (tts != null) result.tts = tts;
+    return result;
+  }
+
+  MediaOpen._();
+
+  factory MediaOpen.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory MediaOpen.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, MediaOpen_Task> _MediaOpen_TaskByTag = {
+    1: MediaOpen_Task.stt,
+    2: MediaOpen_Task.tts,
+    0: MediaOpen_Task.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MediaOpen',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2])
+    ..aOM<SttTask>(1, _omitFieldNames ? '' : 'stt', subBuilder: SttTask.create)
+    ..aOM<TtsTask>(2, _omitFieldNames ? '' : 'tts', subBuilder: TtsTask.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaOpen clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaOpen copyWith(void Function(MediaOpen) updates) =>
+      super.copyWith((message) => updates(message as MediaOpen)) as MediaOpen;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static MediaOpen create() => MediaOpen._();
+  @$core.override
+  MediaOpen createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static MediaOpen getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<MediaOpen>(create);
+  static MediaOpen? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  MediaOpen_Task whichTask() => _MediaOpen_TaskByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  void clearTask() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  SttTask get stt => $_getN(0);
+  @$pb.TagNumber(1)
+  set stt(SttTask value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStt() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStt() => $_clearField(1);
+  @$pb.TagNumber(1)
+  SttTask ensureStt() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  TtsTask get tts => $_getN(1);
+  @$pb.TagNumber(2)
+  set tts(TtsTask value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTts() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTts() => $_clearField(2);
+  @$pb.TagNumber(2)
+  TtsTask ensureTts() => $_ensure(1);
+}
+
+/// Speech-to-text. Send 16 kHz mono PCM_S16LE media_chunks; a chunk with
+/// `end` set finalises any utterance in progress and finishes the op.
+class SttTask extends $pb.GeneratedMessage {
+  factory SttTask({
+    $core.String? language,
+    $core.bool? partials,
+    $core.int? vadSilenceMs,
+  }) {
+    final result = create();
+    if (language != null) result.language = language;
+    if (partials != null) result.partials = partials;
+    if (vadSilenceMs != null) result.vadSilenceMs = vadSilenceMs;
+    return result;
+  }
+
+  SttTask._();
+
+  factory SttTask.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory SttTask.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SttTask',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'language')
+    ..aOB(2, _omitFieldNames ? '' : 'partials')
+    ..aI(3, _omitFieldNames ? '' : 'vadSilenceMs',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SttTask clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SttTask copyWith(void Function(SttTask) updates) =>
+      super.copyWith((message) => updates(message as SttTask)) as SttTask;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static SttTask create() => SttTask._();
+  @$core.override
+  SttTask createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static SttTask getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SttTask>(create);
+  static SttTask? _defaultInstance;
+
+  /// ISO 639-1; unset lets the model decide (English-only models ignore it).
+  @$pb.TagNumber(1)
+  $core.String get language => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set language($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasLanguage() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearLanguage() => $_clearField(1);
+
+  /// Emit PARTIAL events while speech is in progress.
+  @$pb.TagNumber(2)
+  $core.bool get partials => $_getBF(1);
+  @$pb.TagNumber(2)
+  set partials($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasPartials() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearPartials() => $_clearField(2);
+
+  /// Silence that ends an utterance; daemon default when unset.
+  @$pb.TagNumber(3)
+  $core.int get vadSilenceMs => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set vadSilenceMs($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasVadSilenceMs() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearVadSilenceMs() => $_clearField(3);
+}
+
+/// Text-to-speech. Send media_text as the text arrives; speech is returned
+/// a sentence at a time as media_chunks, each sentence announced by a
+/// SEGMENT_START event. A media_text with `end` set finishes the op.
+class TtsTask extends $pb.GeneratedMessage {
+  factory TtsTask({
+    $core.String? voice,
+    $core.double? speed,
+  }) {
+    final result = create();
+    if (voice != null) result.voice = voice;
+    if (speed != null) result.speed = speed;
+    return result;
+  }
+
+  TtsTask._();
+
+  factory TtsTask.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory TtsTask.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'TtsTask',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'voice')
+    ..aD(2, _omitFieldNames ? '' : 'speed', fieldType: $pb.PbFieldType.OF)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TtsTask clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  TtsTask copyWith(void Function(TtsTask) updates) =>
+      super.copyWith((message) => updates(message as TtsTask)) as TtsTask;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static TtsTask create() => TtsTask._();
+  @$core.override
+  TtsTask createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static TtsTask getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<TtsTask>(create);
+  static TtsTask? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get voice => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set voice($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasVoice() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearVoice() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.double get speed => $_getN(1);
+  @$pb.TagNumber(2)
+  set speed($core.double value) => $_setFloat(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSpeed() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSpeed() => $_clearField(2);
+}
+
+class MediaText extends $pb.GeneratedMessage {
+  factory MediaText({
+    $core.String? text,
+    $core.bool? end,
+  }) {
+    final result = create();
+    if (text != null) result.text = text;
+    if (end != null) result.end = end;
+    return result;
+  }
+
+  MediaText._();
+
+  factory MediaText.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory MediaText.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MediaText',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'text')
+    ..aOB(2, _omitFieldNames ? '' : 'end')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaText clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaText copyWith(void Function(MediaText) updates) =>
+      super.copyWith((message) => updates(message as MediaText)) as MediaText;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static MediaText create() => MediaText._();
+  @$core.override
+  MediaText createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static MediaText getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<MediaText>(create);
+  static MediaText? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get text => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set text($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasText() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearText() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get end => $_getBF(1);
+  @$pb.TagNumber(2)
+  set end($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasEnd() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearEnd() => $_clearField(2);
+}
+
+enum MediaChunk_Payload { data, notSet }
+
+class MediaChunk extends $pb.GeneratedMessage {
+  factory MediaChunk({
+    $core.int? streamId,
+    MediaKind? kind,
+    MediaFormat? format,
+    $fixnum.Int64? captureTsUs,
+    $core.int? sampleRate,
+    $core.int? channels,
+    $core.int? width,
+    $core.int? height,
+    $core.bool? end,
+    $core.List<$core.int>? data,
+  }) {
+    final result = create();
+    if (streamId != null) result.streamId = streamId;
+    if (kind != null) result.kind = kind;
+    if (format != null) result.format = format;
+    if (captureTsUs != null) result.captureTsUs = captureTsUs;
+    if (sampleRate != null) result.sampleRate = sampleRate;
+    if (channels != null) result.channels = channels;
+    if (width != null) result.width = width;
+    if (height != null) result.height = height;
+    if (end != null) result.end = end;
+    if (data != null) result.data = data;
+    return result;
+  }
+
+  MediaChunk._();
+
+  factory MediaChunk.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory MediaChunk.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, MediaChunk_Payload>
+      _MediaChunk_PayloadByTag = {
+    10: MediaChunk_Payload.data,
+    0: MediaChunk_Payload.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MediaChunk',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..oo(0, [10])
+    ..aI(1, _omitFieldNames ? '' : 'streamId', fieldType: $pb.PbFieldType.OU3)
+    ..aE<MediaKind>(2, _omitFieldNames ? '' : 'kind',
+        enumValues: MediaKind.values)
+    ..aE<MediaFormat>(3, _omitFieldNames ? '' : 'format',
+        enumValues: MediaFormat.values)
+    ..a<$fixnum.Int64>(
+        4, _omitFieldNames ? '' : 'captureTsUs', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(5, _omitFieldNames ? '' : 'sampleRate', fieldType: $pb.PbFieldType.OU3)
+    ..aI(6, _omitFieldNames ? '' : 'channels', fieldType: $pb.PbFieldType.OU3)
+    ..aI(7, _omitFieldNames ? '' : 'width', fieldType: $pb.PbFieldType.OU3)
+    ..aI(8, _omitFieldNames ? '' : 'height', fieldType: $pb.PbFieldType.OU3)
+    ..aOB(9, _omitFieldNames ? '' : 'end')
+    ..a<$core.List<$core.int>>(
+        10, _omitFieldNames ? '' : 'data', $pb.PbFieldType.OY)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaChunk clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaChunk copyWith(void Function(MediaChunk) updates) =>
+      super.copyWith((message) => updates(message as MediaChunk)) as MediaChunk;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static MediaChunk create() => MediaChunk._();
+  @$core.override
+  MediaChunk createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static MediaChunk getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MediaChunk>(create);
+  static MediaChunk? _defaultInstance;
+
+  @$pb.TagNumber(10)
+  MediaChunk_Payload whichPayload() =>
+      _MediaChunk_PayloadByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(10)
+  void clearPayload() => $_clearField($_whichOneof(0));
+
+  /// Distinguishes streams within one op, e.g. audio 0 and video 1.
+  @$pb.TagNumber(1)
+  $core.int get streamId => $_getIZ(0);
+  @$pb.TagNumber(1)
+  set streamId($core.int value) => $_setUnsignedInt32(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasStreamId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearStreamId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  MediaKind get kind => $_getN(1);
+  @$pb.TagNumber(2)
+  set kind(MediaKind value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKind() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKind() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  MediaFormat get format => $_getN(2);
+  @$pb.TagNumber(3)
+  set format(MediaFormat value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFormat() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFormat() => $_clearField(3);
+
+  /// Capture time on one monotonic clock per op, for cross-stream sync.
+  @$pb.TagNumber(4)
+  $fixnum.Int64 get captureTsUs => $_getI64(3);
+  @$pb.TagNumber(4)
+  set captureTsUs($fixnum.Int64 value) => $_setInt64(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasCaptureTsUs() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearCaptureTsUs() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.int get sampleRate => $_getIZ(4);
+  @$pb.TagNumber(5)
+  set sampleRate($core.int value) => $_setUnsignedInt32(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSampleRate() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSampleRate() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.int get channels => $_getIZ(5);
+  @$pb.TagNumber(6)
+  set channels($core.int value) => $_setUnsignedInt32(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasChannels() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearChannels() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get width => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set width($core.int value) => $_setUnsignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasWidth() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearWidth() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.int get height => $_getIZ(7);
+  @$pb.TagNumber(8)
+  set height($core.int value) => $_setUnsignedInt32(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasHeight() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearHeight() => $_clearField(8);
+
+  /// Last chunk of this stream.
+  @$pb.TagNumber(9)
+  $core.bool get end => $_getBF(8);
+  @$pb.TagNumber(9)
+  set end($core.bool value) => $_setBool(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasEnd() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearEnd() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  $core.List<$core.int> get data => $_getN(9);
+  @$pb.TagNumber(10)
+  set data($core.List<$core.int> value) => $_setBytes(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasData() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearData() => $_clearField(10);
+}
+
+class MediaEvent extends $pb.GeneratedMessage {
+  factory MediaEvent({
+    MediaEventKind? kind,
+    $core.String? text,
+    $fixnum.Int64? tMs,
+    $core.int? streamId,
+    $fixnum.Int64? done,
+    $fixnum.Int64? total,
+  }) {
+    final result = create();
+    if (kind != null) result.kind = kind;
+    if (text != null) result.text = text;
+    if (tMs != null) result.tMs = tMs;
+    if (streamId != null) result.streamId = streamId;
+    if (done != null) result.done = done;
+    if (total != null) result.total = total;
+    return result;
+  }
+
+  MediaEvent._();
+
+  factory MediaEvent.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory MediaEvent.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MediaEvent',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aE<MediaEventKind>(1, _omitFieldNames ? '' : 'kind',
+        enumValues: MediaEventKind.values)
+    ..aOS(2, _omitFieldNames ? '' : 'text')
+    ..a<$fixnum.Int64>(3, _omitFieldNames ? '' : 'tMs', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..aI(4, _omitFieldNames ? '' : 'streamId', fieldType: $pb.PbFieldType.OU3)
+    ..a<$fixnum.Int64>(5, _omitFieldNames ? '' : 'done', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..a<$fixnum.Int64>(6, _omitFieldNames ? '' : 'total', $pb.PbFieldType.OU6,
+        defaultOrMaker: $fixnum.Int64.ZERO)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaEvent clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaEvent copyWith(void Function(MediaEvent) updates) =>
+      super.copyWith((message) => updates(message as MediaEvent)) as MediaEvent;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static MediaEvent create() => MediaEvent._();
+  @$core.override
+  MediaEvent createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static MediaEvent getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MediaEvent>(create);
+  static MediaEvent? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  MediaEventKind get kind => $_getN(0);
+  @$pb.TagNumber(1)
+  set kind(MediaEventKind value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasKind() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearKind() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get text => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set text($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasText() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearText() => $_clearField(2);
+
+  /// Milliseconds of media since the op started.
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get tMs => $_getI64(2);
+  @$pb.TagNumber(3)
+  set tMs($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTMs() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTMs() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get streamId => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set streamId($core.int value) => $_setUnsignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasStreamId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearStreamId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get done => $_getI64(4);
+  @$pb.TagNumber(5)
+  set done($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasDone() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearDone() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $fixnum.Int64 get total => $_getI64(5);
+  @$pb.TagNumber(6)
+  set total($fixnum.Int64 value) => $_setInt64(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTotal() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTotal() => $_clearField(6);
+}
+
+class MediaStatusRequest extends $pb.GeneratedMessage {
+  factory MediaStatusRequest({
+    $core.bool? fetchModels,
+  }) {
+    final result = create();
+    if (fetchModels != null) result.fetchModels = fetchModels;
+    return result;
+  }
+
+  MediaStatusRequest._();
+
+  factory MediaStatusRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory MediaStatusRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MediaStatusRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'fetchModels')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaStatusRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaStatusRequest copyWith(void Function(MediaStatusRequest) updates) =>
+      super.copyWith((message) => updates(message as MediaStatusRequest))
+          as MediaStatusRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static MediaStatusRequest create() => MediaStatusRequest._();
+  @$core.override
+  MediaStatusRequest createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static MediaStatusRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MediaStatusRequest>(create);
+  static MediaStatusRequest? _defaultInstance;
+
+  /// Download any missing default models first.
+  @$pb.TagNumber(1)
+  $core.bool get fetchModels => $_getBF(0);
+  @$pb.TagNumber(1)
+  set fetchModels($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasFetchModels() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearFetchModels() => $_clearField(1);
+}
+
+class MediaStatus extends $pb.GeneratedMessage {
+  factory MediaStatus({
+    $core.bool? available,
+    $core.bool? workerRunning,
+    $core.bool? sttModelsPresent,
+    $core.bool? ttsModelsPresent,
+    $core.bool? sttLoaded,
+    $core.bool? ttsLoaded,
+    $core.String? sttModel,
+    $core.String? ttsVoice,
+  }) {
+    final result = create();
+    if (available != null) result.available = available;
+    if (workerRunning != null) result.workerRunning = workerRunning;
+    if (sttModelsPresent != null) result.sttModelsPresent = sttModelsPresent;
+    if (ttsModelsPresent != null) result.ttsModelsPresent = ttsModelsPresent;
+    if (sttLoaded != null) result.sttLoaded = sttLoaded;
+    if (ttsLoaded != null) result.ttsLoaded = ttsLoaded;
+    if (sttModel != null) result.sttModel = sttModel;
+    if (ttsVoice != null) result.ttsVoice = ttsVoice;
+    return result;
+  }
+
+  MediaStatus._();
+
+  factory MediaStatus.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory MediaStatus.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'MediaStatus',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'available')
+    ..aOB(2, _omitFieldNames ? '' : 'workerRunning')
+    ..aOB(3, _omitFieldNames ? '' : 'sttModelsPresent')
+    ..aOB(4, _omitFieldNames ? '' : 'ttsModelsPresent')
+    ..aOB(5, _omitFieldNames ? '' : 'sttLoaded')
+    ..aOB(6, _omitFieldNames ? '' : 'ttsLoaded')
+    ..aOS(7, _omitFieldNames ? '' : 'sttModel')
+    ..aOS(8, _omitFieldNames ? '' : 'ttsVoice')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaStatus clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  MediaStatus copyWith(void Function(MediaStatus) updates) =>
+      super.copyWith((message) => updates(message as MediaStatus))
+          as MediaStatus;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static MediaStatus create() => MediaStatus._();
+  @$core.override
+  MediaStatus createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static MediaStatus getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<MediaStatus>(create);
+  static MediaStatus? _defaultInstance;
+
+  /// False when the daemon was built without the `voice` feature.
+  @$pb.TagNumber(1)
+  $core.bool get available => $_getBF(0);
+  @$pb.TagNumber(1)
+  set available($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasAvailable() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearAvailable() => $_clearField(1);
+
+  /// The `media serve` child is up and answering.
+  @$pb.TagNumber(2)
+  $core.bool get workerRunning => $_getBF(1);
+  @$pb.TagNumber(2)
+  set workerRunning($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasWorkerRunning() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearWorkerRunning() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.bool get sttModelsPresent => $_getBF(2);
+  @$pb.TagNumber(3)
+  set sttModelsPresent($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSttModelsPresent() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSttModelsPresent() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.bool get ttsModelsPresent => $_getBF(3);
+  @$pb.TagNumber(4)
+  set ttsModelsPresent($core.bool value) => $_setBool(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTtsModelsPresent() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTtsModelsPresent() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.bool get sttLoaded => $_getBF(4);
+  @$pb.TagNumber(5)
+  set sttLoaded($core.bool value) => $_setBool(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasSttLoaded() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearSttLoaded() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get ttsLoaded => $_getBF(5);
+  @$pb.TagNumber(6)
+  set ttsLoaded($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTtsLoaded() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTtsLoaded() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get sttModel => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set sttModel($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasSttModel() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearSttModel() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.String get ttsVoice => $_getSZ(7);
+  @$pb.TagNumber(8)
+  set ttsVoice($core.String value) => $_setString(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasTtsVoice() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearTtsVoice() => $_clearField(8);
+}
+
+enum WorkerIn_Body { open, chunk, text, notSet }
+
+class WorkerIn extends $pb.GeneratedMessage {
+  factory WorkerIn({
+    MediaOpen? open,
+    MediaChunk? chunk,
+    MediaText? text,
+  }) {
+    final result = create();
+    if (open != null) result.open = open;
+    if (chunk != null) result.chunk = chunk;
+    if (text != null) result.text = text;
+    return result;
+  }
+
+  WorkerIn._();
+
+  factory WorkerIn.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory WorkerIn.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, WorkerIn_Body> _WorkerIn_BodyByTag = {
+    1: WorkerIn_Body.open,
+    2: WorkerIn_Body.chunk,
+    3: WorkerIn_Body.text,
+    0: WorkerIn_Body.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'WorkerIn',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2, 3])
+    ..aOM<MediaOpen>(1, _omitFieldNames ? '' : 'open',
+        subBuilder: MediaOpen.create)
+    ..aOM<MediaChunk>(2, _omitFieldNames ? '' : 'chunk',
+        subBuilder: MediaChunk.create)
+    ..aOM<MediaText>(3, _omitFieldNames ? '' : 'text',
+        subBuilder: MediaText.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WorkerIn clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WorkerIn copyWith(void Function(WorkerIn) updates) =>
+      super.copyWith((message) => updates(message as WorkerIn)) as WorkerIn;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static WorkerIn create() => WorkerIn._();
+  @$core.override
+  WorkerIn createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static WorkerIn getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<WorkerIn>(create);
+  static WorkerIn? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  WorkerIn_Body whichBody() => _WorkerIn_BodyByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  void clearBody() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  MediaOpen get open => $_getN(0);
+  @$pb.TagNumber(1)
+  set open(MediaOpen value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOpen() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOpen() => $_clearField(1);
+  @$pb.TagNumber(1)
+  MediaOpen ensureOpen() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  MediaChunk get chunk => $_getN(1);
+  @$pb.TagNumber(2)
+  set chunk(MediaChunk value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasChunk() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearChunk() => $_clearField(2);
+  @$pb.TagNumber(2)
+  MediaChunk ensureChunk() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  MediaText get text => $_getN(2);
+  @$pb.TagNumber(3)
+  set text(MediaText value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasText() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearText() => $_clearField(3);
+  @$pb.TagNumber(3)
+  MediaText ensureText() => $_ensure(2);
+}
+
+enum WorkerOut_Body { event, chunk, status, notSet }
+
+class WorkerOut extends $pb.GeneratedMessage {
+  factory WorkerOut({
+    MediaEvent? event,
+    MediaChunk? chunk,
+    MediaStatus? status,
+  }) {
+    final result = create();
+    if (event != null) result.event = event;
+    if (chunk != null) result.chunk = chunk;
+    if (status != null) result.status = status;
+    return result;
+  }
+
+  WorkerOut._();
+
+  factory WorkerOut.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory WorkerOut.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, WorkerOut_Body> _WorkerOut_BodyByTag = {
+    1: WorkerOut_Body.event,
+    2: WorkerOut_Body.chunk,
+    3: WorkerOut_Body.status,
+    0: WorkerOut_Body.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'WorkerOut',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'kwaai.v1'),
+      createEmptyInstance: create)
+    ..oo(0, [1, 2, 3])
+    ..aOM<MediaEvent>(1, _omitFieldNames ? '' : 'event',
+        subBuilder: MediaEvent.create)
+    ..aOM<MediaChunk>(2, _omitFieldNames ? '' : 'chunk',
+        subBuilder: MediaChunk.create)
+    ..aOM<MediaStatus>(3, _omitFieldNames ? '' : 'status',
+        subBuilder: MediaStatus.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WorkerOut clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  WorkerOut copyWith(void Function(WorkerOut) updates) =>
+      super.copyWith((message) => updates(message as WorkerOut)) as WorkerOut;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static WorkerOut create() => WorkerOut._();
+  @$core.override
+  WorkerOut createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static WorkerOut getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<WorkerOut>(create);
+  static WorkerOut? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  WorkerOut_Body whichBody() => _WorkerOut_BodyByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(1)
+  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  void clearBody() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  MediaEvent get event => $_getN(0);
+  @$pb.TagNumber(1)
+  set event(MediaEvent value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasEvent() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearEvent() => $_clearField(1);
+  @$pb.TagNumber(1)
+  MediaEvent ensureEvent() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  MediaChunk get chunk => $_getN(1);
+  @$pb.TagNumber(2)
+  set chunk(MediaChunk value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasChunk() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearChunk() => $_clearField(2);
+  @$pb.TagNumber(2)
+  MediaChunk ensureChunk() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  MediaStatus get status => $_getN(2);
+  @$pb.TagNumber(3)
+  set status(MediaStatus value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasStatus() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearStatus() => $_clearField(3);
+  @$pb.TagNumber(3)
+  MediaStatus ensureStatus() => $_ensure(2);
 }
 
 const $core.bool _omitFieldNames =

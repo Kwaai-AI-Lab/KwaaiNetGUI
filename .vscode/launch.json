@@ -48,7 +48,7 @@
             "env": {
                 "KWAAINET_DEBUG_BIN": "${workspaceFolder}/../KwaaiNet/core/target/release/kwaainet"
             },
-            "preLaunchTask": "Build kwaainet daemon (release, mlx)"
+            "preLaunchTask": "Build kwaainet daemon (release, mlx+voice)"
         }
     ]
 }

@@ -131,3 +131,82 @@ abstract class KwaaiNetServiceBase extends $grpc.Service {
   $async.Future<$0.PingReply> ping(
       $grpc.ServiceCall call, $0.PingRequest request);
 }
+
+/// Internal: run-node relays Session media ops to the `media serve` child
+/// over loopback with this service. Not for clients — use Session.
+@$pb.GrpcServiceName('kwaai.v1.MediaWorker')
+class MediaWorkerClient extends $grpc.Client {
+  /// The hostname for this service.
+  static const $core.String defaultHost = '';
+
+  /// OAuth scopes needed for the client.
+  static const $core.List<$core.String> oauthScopes = [
+    '',
+  ];
+
+  MediaWorkerClient(super.channel, {super.options, super.interceptors});
+
+  /// First WorkerIn must be `open`; the stream ending is the op's Done,
+  /// a gRPC error status its Error.
+  $grpc.ResponseStream<$0.WorkerOut> open(
+    $async.Stream<$0.WorkerIn> request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(_$open, request, options: options);
+  }
+
+  /// MODEL_PROGRESS events while missing models download, then the status.
+  $grpc.ResponseStream<$0.WorkerOut> status(
+    $0.MediaStatusRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(_$status, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
+  // method descriptors
+
+  static final _$open = $grpc.ClientMethod<$0.WorkerIn, $0.WorkerOut>(
+      '/kwaai.v1.MediaWorker/Open',
+      ($0.WorkerIn value) => value.writeToBuffer(),
+      $0.WorkerOut.fromBuffer);
+  static final _$status =
+      $grpc.ClientMethod<$0.MediaStatusRequest, $0.WorkerOut>(
+          '/kwaai.v1.MediaWorker/Status',
+          ($0.MediaStatusRequest value) => value.writeToBuffer(),
+          $0.WorkerOut.fromBuffer);
+}
+
+@$pb.GrpcServiceName('kwaai.v1.MediaWorker')
+abstract class MediaWorkerServiceBase extends $grpc.Service {
+  $core.String get $name => 'kwaai.v1.MediaWorker';
+
+  MediaWorkerServiceBase() {
+    $addMethod($grpc.ServiceMethod<$0.WorkerIn, $0.WorkerOut>(
+        'Open',
+        open,
+        true,
+        true,
+        ($core.List<$core.int> value) => $0.WorkerIn.fromBuffer(value),
+        ($0.WorkerOut value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.MediaStatusRequest, $0.WorkerOut>(
+        'Status',
+        status_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) =>
+            $0.MediaStatusRequest.fromBuffer(value),
+        ($0.WorkerOut value) => value.writeToBuffer()));
+  }
+
+  $async.Stream<$0.WorkerOut> open(
+      $grpc.ServiceCall call, $async.Stream<$0.WorkerIn> request);
+
+  $async.Stream<$0.WorkerOut> status_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.MediaStatusRequest> $request) async* {
+    yield* status($call, await $request);
+  }
+
+  $async.Stream<$0.WorkerOut> status(
+      $grpc.ServiceCall call, $0.MediaStatusRequest request);
+}

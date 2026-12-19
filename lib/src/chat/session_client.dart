@@ -946,6 +946,34 @@ class SessionClient {
     );
   }
 
+  /// Open a speech op (STT or TTS). Follow-up audio or text goes through the
+  /// returned operation; its [MediaOperation.frames] end on Done or Error.
+  MediaOperation openMedia(pb.MediaOpen open) {
+    final frames = _open(
+      (id) => pb.ClientFrame()
+        ..id = Int64(id)
+        ..mediaOpen = open,
+    );
+    // _open allocated _nextId - 1 unless the session was already closed.
+    final id = _closed ? null : _nextId - 1;
+    return MediaOperation._(this, id, frames);
+  }
+
+  /// `media_status`; with [fetchModels] the frames also carry download
+  /// progress events before the final status.
+  Stream<pb.ServerFrame> mediaStatus({bool fetchModels = false}) => _open(
+    (id) => pb.ClientFrame()
+      ..id = Int64(id)
+      ..mediaStatus = (pb.MediaStatusRequest()..fetchModels = fetchModels),
+  );
+
+  void _sendFollowUp(int id, void Function(pb.ClientFrame) fill) {
+    if (_closed || _outbound == null || !_routers.containsKey(id)) return;
+    final f = pb.ClientFrame()..id = Int64(id);
+    fill(f);
+    _outbound!.add(f);
+  }
+
   Stream<pb.ServerFrame> _open(pb.ClientFrame Function(int id) build) {
     ensureOpen();
     if (_closed || _outbound == null) {
@@ -1301,6 +1329,55 @@ class RagFileRejected implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// A live media op: write input with [sendAudio] / [sendText], read
+/// [frames]. Writes after the op ended are dropped.
+class MediaOperation {
+  MediaOperation._(this._session, this.id, this.frames);
+
+  final SessionClient _session;
+
+  /// Null when the session was closed and nothing was sent.
+  final int? id;
+  final Stream<pb.ServerFrame> frames;
+
+  /// Mono 16-bit little-endian PCM at [sampleRate].
+  void sendAudio(
+    List<int> s16le, {
+    required int sampleRate,
+    required int captureTsUs,
+    bool end = false,
+  }) {
+    final id = this.id;
+    if (id == null) return;
+    _session._sendFollowUp(
+      id,
+      (f) => f.mediaChunk = pb.MediaChunk(
+        kind: pb.MediaKind.MEDIA_KIND_AUDIO,
+        format: pb.MediaFormat.MEDIA_FORMAT_PCM_S16LE,
+        sampleRate: sampleRate,
+        channels: 1,
+        captureTsUs: Int64(captureTsUs),
+        end: end,
+        data: s16le,
+      ),
+    );
+  }
+
+  void sendText(String text, {bool end = false}) {
+    final id = this.id;
+    if (id == null) return;
+    _session._sendFollowUp(
+      id,
+      (f) => f.mediaText = pb.MediaText(text: text, end: end),
+    );
+  }
+
+  Future<void> cancel() async {
+    final id = this.id;
+    if (id != null) await _session.cancel(id);
+  }
 }
 
 /// Thrown into a per-op stream when the server emits Error for that id.

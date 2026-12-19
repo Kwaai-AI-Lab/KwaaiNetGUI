@@ -28,6 +28,8 @@
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>KwaaiNet uses the microphone to dictate chat messages. Speech is transcribed by your KwaaiNet node, not a cloud service.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

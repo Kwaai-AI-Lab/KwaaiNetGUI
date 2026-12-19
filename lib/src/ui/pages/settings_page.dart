@@ -2639,7 +2639,7 @@ class _BareApplyBar extends StatelessWidget {
 }
 
 /// Experimental tab — feature gates for functionality that ships in the
-/// app but is still settling. Currently just RAG.
+/// app but is still settling: RAG and voice.
 class _ExperimentalTab extends ConsumerWidget {
   const _ExperimentalTab({required this.settings});
 
@@ -2673,6 +2673,33 @@ class _ExperimentalTab extends ConsumerWidget {
                   'bases, ingest documents, and ground chat answers in '
                   'retrieved passages. Experimental — the storage format '
                   'and daemon API may still change between releases.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _FeatureCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const KwaaiHeading('Voice'),
+                const SizedBox(height: 4),
+                _SwitchRow(
+                  label: 'Send dictated messages when you stop speaking',
+                  value: ref.watch(voiceAutoSendProvider),
+                  onChanged: (v) async {
+                    await settings.setVoiceAutoSend(v);
+                    ref.read(voiceAutoSendProvider.notifier).state = v;
+                  },
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'The microphone and speaker buttons in Chat appear when '
+                  'the service was built with voice support. Speech is '
+                  'transcribed and synthesised by the service, not a cloud.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

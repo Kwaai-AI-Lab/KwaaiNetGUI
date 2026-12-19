@@ -60,6 +60,7 @@ class KwaaiChatComposer extends StatelessWidget {
     this.onStop,
     this.onNewChat,
     this.canNewChat = true,
+    this.beforeSend,
     this.hintText,
     this.sendColor,
     this.sendTooltip,
@@ -96,6 +97,10 @@ class KwaaiChatComposer extends StatelessWidget {
   /// reads as inert. Ignored when [onNewChat] is null (button is
   /// already hidden in that case).
   final bool canNewChat;
+
+  /// Extra control inside the pill, just left of Send (the mic). Sized by
+  /// the caller to [kComposerButtonDiameter].
+  final Widget? beforeSend;
 
   final String? hintText;
 
@@ -206,6 +211,10 @@ class KwaaiChatComposer extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
+          if (beforeSend != null) ...[
+            SizedBox(height: _kButtonDiameter, child: beforeSend),
+            const SizedBox(width: 4),
+          ],
           // The field is a little taller than the button at one line, and
           // the Row is `end`-aligned so the field can grow upward. That
           // would bottom-align the button and dump the surplus height
@@ -314,9 +323,8 @@ class _ComposerField extends StatelessWidget {
     // leaves fontFamily null and lets the engine supply the system
     // face, so a standalone TextStyle would silently swap fonts and
     // change the very metrics being tuned.
-    final baseStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      leadingDistribution: TextLeadingDistribution.even,
-    );
+    final baseStyle = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(leadingDistribution: TextLeadingDistribution.even);
     final hintStyle = baseStyle?.copyWith(
       color: scheme.onSurfaceVariant.withValues(alpha: 0.55),
     );
