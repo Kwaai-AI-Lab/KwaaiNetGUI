@@ -91,7 +91,10 @@ void main() {
     );
 
     test('stage dir sits beside the install root, so the move is a rename', () {
-      expect(stagePathFor(mac, '0.3.0'), '/Applications/.kwaainet-update-0.3.0');
+      expect(
+        stagePathFor(mac, '0.3.0'),
+        '/Applications/.kwaainet-update-0.3.0',
+      );
       expect(stagePathFor(linux, '0.3.0'), '/opt/.kwaainet-update-0.3.0');
       expect(
         stagePathFor(win, '0.3.0'),
@@ -127,7 +130,10 @@ void main() {
     );
 
     test('macOS: waits on the pid, renames aside, rolls back, relaunches', () {
-      final s = unix(InstallKind.macOsApp, 'open -n "/Applications/KwaaiNet.app"');
+      final s = unix(
+        InstallKind.macOsApp,
+        'open -n "/Applications/KwaaiNet.app"',
+      );
       expect(s, startsWith('#!/bin/sh'));
       expect(s, contains('while kill -0 4242 2>/dev/null; do'));
       // Bounded wait — a wedged app must not leave the helper spinning.
@@ -150,7 +156,10 @@ void main() {
 
     test('Linux: relaunch is detached from the helper', () {
       final s = unix(InstallKind.linuxDir, '"/opt/kwaainet/kwaainet_gui"');
-      expect(s, contains('nohup "/opt/kwaainet/kwaainet_gui" >/dev/null 2>&1 &'));
+      expect(
+        s,
+        contains('nohup "/opt/kwaainet/kwaainet_gui" >/dev/null 2>&1 &'),
+      );
       expect(s, contains(r'mv "$TARGET.old" "$TARGET"; exit 1; }'));
     });
 
@@ -162,7 +171,9 @@ void main() {
         stage: r'C:\Program Files\.kwaainet-update-0.3.0',
         relaunch: relaunchCommand(
           const InstallRoot(
-            path: "C:" r"\Program Files\KwaaiNet",
+            path:
+                "C:"
+                r"\Program Files\KwaaiNet",
             kind: InstallKind.windowsDir,
           ),
         ),
@@ -181,11 +192,22 @@ void main() {
       expect(s, contains('} catch {'));
       expect(s, contains(r'Move-Item -LiteralPath $old -Destination $target'));
       expect(s, contains('exit 1'));
-      expect(s, contains("Start-Process 'C:" r"\Program Files\KwaaiNet\kwaainet_gui.exe'"));
+      expect(
+        s,
+        contains(
+          "Start-Process 'C:"
+          r"\Program Files\KwaaiNet\kwaainet_gui.exe'",
+        ),
+      );
       // Rollback must precede the success-path cleanup of .old.
       expect(
         s.indexOf('} catch {'),
-        lessThan(s.indexOf(r'Remove-Item -LiteralPath $old -Recurse -Force' '\n')),
+        lessThan(
+          s.indexOf(
+            r'Remove-Item -LiteralPath $old -Recurse -Force'
+            '\n',
+          ),
+        ),
       );
     });
   });
@@ -221,7 +243,9 @@ void main() {
     test('PowerShell: a quote is doubled', () {
       final s = swapScript(
         pid: 1,
-        target: "C:" r"\Users\Darren's Apps\KwaaiNet",
+        target:
+            "C:"
+            r"\Users\Darren's Apps\KwaaiNet",
         staged: r'C:\s\app',
         stage: r'C:\s',
         relaunch: 'x',
@@ -269,11 +293,14 @@ void main() {
       expect(
         relaunchCommand(
           const InstallRoot(
-            path: "C:" r"\KwaaiNet",
+            path:
+                "C:"
+                r"\KwaaiNet",
             kind: InstallKind.windowsDir,
           ),
         ),
-        "'C:" r"\KwaaiNet\kwaainet_gui.exe'",
+        "'C:"
+        r"\KwaaiNet\kwaainet_gui.exe'",
       );
     });
   });

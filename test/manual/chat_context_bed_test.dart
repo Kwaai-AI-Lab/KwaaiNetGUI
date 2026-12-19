@@ -44,48 +44,44 @@ int verifiedContext(ChatMessage answer) {
 }
 
 void main() {
-  test(
-    'a second turn reaches every hop with the first exchange',
-    () async {
-      final client = KwaaiRpcClient();
-      final container = ProviderContainer(
-        overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
-      );
-      addTearDown(() async {
-        container.dispose();
-        await client.close();
-      });
-      final chat = container.read(
-        chatTranscriptProvider(ChatPath.shardRun).notifier,
-      );
-      List<ChatMessage> transcript() =>
-          container.read(chatTranscriptProvider(ChatPath.shardRun));
+  test('a second turn reaches every hop with the first exchange', () async {
+    final client = KwaaiRpcClient();
+    final container = ProviderContainer(
+      overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.close();
+    });
+    final chat = container.read(
+      chatTranscriptProvider(ChatPath.shardRun).notifier,
+    );
+    List<ChatMessage> transcript() =>
+        container.read(chatTranscriptProvider(ChatPath.shardRun));
 
-      await chat.send('What is the capital of France?');
-      final first = transcript()[1];
-      expect(
-        verifiedContext(first),
-        chatmlBytes([('user', 'What is the capital of France?')]),
-      );
+    await chat.send('What is the capital of France?');
+    final first = transcript()[1];
+    expect(
+      verifiedContext(first),
+      chatmlBytes([('user', 'What is the capital of France?')]),
+    );
 
-      await chat.send('And of Italy?');
-      expect(
-        verifiedContext(transcript()[3]),
-        chatmlBytes([
-          ('user', 'What is the capital of France?'),
-          ('assistant', first.text),
-          ('user', 'And of Italy?'),
-        ]),
-      );
+    await chat.send('And of Italy?');
+    expect(
+      verifiedContext(transcript()[3]),
+      chatmlBytes([
+        ('user', 'What is the capital of France?'),
+        ('assistant', first.text),
+        ('user', 'And of Italy?'),
+      ]),
+    );
 
-      // A new chat drops the context again.
-      chat.newChat();
-      await chat.send('And of Italy?');
-      expect(
-        verifiedContext(transcript()[1]),
-        chatmlBytes([('user', 'And of Italy?')]),
-      );
-    },
-    timeout: const Timeout(Duration(minutes: 5)),
-  );
+    // A new chat drops the context again.
+    chat.newChat();
+    await chat.send('And of Italy?');
+    expect(
+      verifiedContext(transcript()[1]),
+      chatmlBytes([('user', 'And of Italy?')]),
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }

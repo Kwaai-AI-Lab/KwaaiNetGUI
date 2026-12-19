@@ -2737,10 +2737,10 @@ class _DeveloperTab extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const KwaaiHeading('Inference events'),
+                const KwaaiHeading('Developer tools'),
                 const SizedBox(height: 4),
                 _SwitchRow(
-                  label: 'Show inference panel during chat',
+                  label: 'Enable developer tools',
                   value: panelEnabled,
                   onChanged: (v) async {
                     await settings.setInferencePanelEnabled(v);
@@ -2756,13 +2756,13 @@ class _DeveloperTab extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Opens a panel beside the chat showing how a distributed '
-                  'answer is being produced: which peers were discovered, '
-                  'the route through the model\'s blocks, and each hop as '
-                  'its activations pass through — including retries when a '
-                  'peer fails. Only affects the distributed Chat tab, and '
-                  'asks the daemon for the extra detail only while the '
-                  'panel is open.',
+                  'Adds an inference panel button to the chat title bar. '
+                  'The panel shows how a distributed answer is being '
+                  'produced: which peers were discovered, the route '
+                  'through the model\'s blocks, and each hop as its '
+                  'activations pass through — including retries when a '
+                  'peer fails. The daemon is asked for this detail only '
+                  'while the panel is open.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

@@ -21,13 +21,12 @@ class _FakeUpdateNotifier extends UpdateAvailabilityNotifier {
   }
 }
 
-ProviderContainer _containerWith({
-  ReleaseInfo? latest,
-  String? skipped,
-}) {
+ProviderContainer _containerWith({ReleaseInfo? latest, String? skipped}) {
   final c = ProviderContainer(
     overrides: [
-      updateAvailabilityProvider.overrideWith(() => _FakeUpdateNotifier(latest)),
+      updateAvailabilityProvider.overrideWith(
+        () => _FakeUpdateNotifier(latest),
+      ),
       skippedVersionProvider.overrideWith((_) => skipped),
     ],
   );
@@ -281,8 +280,9 @@ void main() {
       final settings = await Settings.load();
       final c = ProviderContainer(
         overrides: [
-          updateAvailabilityProvider
-              .overrideWith(() => _FakeUpdateNotifier(newer)),
+          updateAvailabilityProvider.overrideWith(
+            () => _FakeUpdateNotifier(newer),
+          ),
           settingsProvider.overrideWithValue(settings),
           skippedVersionProvider.overrideWith((_) => settings.skippedVersion),
         ],

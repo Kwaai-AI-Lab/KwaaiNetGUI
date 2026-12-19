@@ -288,7 +288,10 @@ void main() {
 
   group('updateInstallSupportedProvider', () {
     test('false when the root is not writable', () async {
-      final c = _containerWith(_FakeDownloader(), _FakeOps(writableResult: false));
+      final c = _containerWith(
+        _FakeDownloader(),
+        _FakeOps(writableResult: false),
+      );
       expect(await c.read(updateInstallSupportedProvider.future), isFalse);
     });
 

@@ -113,50 +113,58 @@ class _MainPageState extends ConsumerState<MainPage> {
           bottomLeft: true,
           bottomRight: true,
         ),
-        child: Column(
-          children: [
-            // Top bar carries the tab strip inline when more than one
-            // tab is visible — single-tab mode collapses back to a
-            // plain brand + settings icon header.
-            _MainTopBar(
-              onOpenSettings: _openSettings,
-              tabs: tabs.length > 1 ? tabs : const [],
-              selectedTab: selectedTab,
-              onSelectTab: (i) =>
-                  setState(() => _selectedLabel = tabs[i].label),
-              // The KB picker belongs to the RAG tab alone; on any other
-              // tab there is nothing for it to scope.
-              showKbPicker: tabs[selectedTab].path == null,
-              showHistoryToggle: tabs[selectedTab].path == ChatPath.shardRun,
-              showPanelToggle: tabs[selectedTab].path == ChatPath.shardRun,
-            ),
-            const _UpdateBanner(),
-            Expanded(
-              child: IndexedStack(
-                index: selectedTab,
-                // Keyed so a tab keeps its state when another is toggled in
-                // or out ahead of it.
-                children: [
-                  for (final t in tabs)
-                    KeyedSubtree(
-                      key: ValueKey(t.label),
-                      child: switch (t.path) {
-                        final path? => _ChatTab(
-                          path: path,
-                          onOpenSettings: _openSettings,
-                        ),
-                        null => const RagTab(),
-                      },
-                    ),
-                ],
+        // The history pane sits between the tabs and the top bar, so it
+        // reaches up under the traffic lights with the bar's controls on it.
+        child: ChatHistoryLayer(
+          enabled: tabs[selectedTab].path == ChatPath.shardRun,
+          topBarHeight: _kTopBarHeight,
+          // Top bar carries the tab strip inline when more than one
+          // tab is visible — single-tab mode collapses back to a
+          // plain brand + settings icon header.
+          topBar: _MainTopBar(
+            onOpenSettings: _openSettings,
+            tabs: tabs.length > 1 ? tabs : const [],
+            selectedTab: selectedTab,
+            onSelectTab: (i) => setState(() => _selectedLabel = tabs[i].label),
+            // The KB picker belongs to the RAG tab alone; on any other
+            // tab there is nothing for it to scope.
+            showKbPicker: tabs[selectedTab].path == null,
+            showHistoryToggle: tabs[selectedTab].path == ChatPath.shardRun,
+            showPanelToggle: tabs[selectedTab].path == ChatPath.shardRun,
+          ),
+          body: Column(
+            children: [
+              const _UpdateBanner(),
+              Expanded(
+                child: IndexedStack(
+                  index: selectedTab,
+                  // Keyed so a tab keeps its state when another is toggled in
+                  // or out ahead of it.
+                  children: [
+                    for (final t in tabs)
+                      KeyedSubtree(
+                        key: ValueKey(t.label),
+                        child: switch (t.path) {
+                          final path? => _ChatTab(
+                            path: path,
+                            onOpenSettings: _openSettings,
+                          ),
+                          null => const RagTab(),
+                        },
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
+
+/// Height of [_MainTopBar], which spans the macOS title-bar zone.
+const _kTopBarHeight = 52.0;
 
 /// Per-tab metadata: display label + which gRPC operation drives the
 /// chat surface.
@@ -196,32 +204,13 @@ class _ChatTab extends ConsumerWidget {
       ],
     );
 
-    // History belongs to the distributed chat alone; Local chat is a
-    // developer surface with nothing worth keeping.
-    final showHistory = path == ChatPath.shardRun;
-    if (!showPanel && !showHistory) return chat;
-
-    final historyOpen = showHistory && ref.watch(chatHistoryPaneOpenProvider);
-    // Window width, the same measure the title-bar toggle uses, so the two
-    // never disagree about whether the pane fits.
-    final withHistory =
-        historyOpen &&
-        chatHistoryPaneFits(
-          MediaQuery.sizeOf(context).width,
-          withPanel: showPanel,
-        );
+    if (!showPanel) return chat;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (withHistory) ...[
-          const ChatHistoryPane(),
-          const VerticalDivider(width: 1),
-        ],
         Expanded(child: chat),
-        if (showPanel) ...[
-          const VerticalDivider(width: 1),
-          const InferencePanel(),
-        ],
+        const VerticalDivider(width: 1),
+        const InferencePanel(),
       ],
     );
   }
@@ -318,76 +307,135 @@ class _MainTopBar extends StatelessWidget {
     const brandTop = 11.0;
     const tabTop = 4.0;
     return SizedBox(
-      height: 52,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      height: _kTopBarHeight,
+      child: CustomMultiChildLayout(
+        delegate: _TopBarLayout(),
         children: [
-          // Left inset clears the native macOS traffic lights.
-          const SizedBox(width: 80),
-          const Padding(
-            padding: EdgeInsets.only(top: brandTop),
-            child: BrandedTitle(),
-          ),
-          if (showHistoryToggle) ...[
-            const SizedBox(width: 6),
-            Padding(
-              padding: const EdgeInsets.only(top: tabTop + 2),
-              child: Consumer(
-                builder: (context, ref, _) => ChatHistoryToggle(
-                  // The chat tab spans the window, so its width decides.
-                  fits: chatHistoryPaneFits(
-                    MediaQuery.sizeOf(context).width,
-                    withPanel: ref.watch(inferencePanelVisibleProvider),
+          LayoutId(
+            id: _TopBarSlot.leading,
+            // The pane's width on every tab, so the toggle sits on the pane's
+            // right edge and the tab strip doesn't move between tabs.
+            child: SizedBox(
+              width: kChatHistoryPaneWidth,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Left inset clears the native macOS traffic lights.
+                  const SizedBox(width: 80),
+                  const Padding(
+                    padding: EdgeInsets.only(top: brandTop),
+                    child: BrandedTitle(),
                   ),
+                  if (showHistoryToggle) ...[
+                    const Spacer(),
+                    const Padding(
+                      padding: EdgeInsets.only(top: tabTop + 2, right: 8),
+                      child: ChatHistoryToggle(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (tabs.isNotEmpty)
+            LayoutId(
+              id: _TopBarSlot.tabs,
+              child: Padding(
+                padding: const EdgeInsets.only(top: tabTop),
+                child: _MainTabSegmented(
+                  tabs: tabs,
+                  selectedIndex: selectedTab,
+                  onSelect: (i) => onSelectTab?.call(i),
                 ),
               ),
             ),
-          ],
-          if (tabs.isNotEmpty) ...[
-            const SizedBox(width: 24),
-            Padding(
-              padding: const EdgeInsets.only(top: tabTop),
-              child: _MainTabSegmented(
-                tabs: tabs,
-                selectedIndex: selectedTab,
-                onSelect: (i) => onSelectTab?.call(i),
-              ),
-            ),
-          ],
-          // Two Spacers rather than one: they share the leftover width
-          // equally, which centres the picker between the tab strip and
-          // the settings icon regardless of how wide either grows.
-          const Spacer(),
-          if (showKbPicker)
-            const Padding(
-              padding: EdgeInsets.only(top: tabTop),
-              child: RagKbPicker(),
-            ),
-          const Spacer(),
-          if (showPanelToggle) const InferencePanelToggle(),
-          // No tooltip here, deliberately. This is the one control that both
-          // carries a tooltip and pushes an opaque route (Settings). Once that
-          // route covers the page, the tooltip's owner sits inside
-          // TickerMode(enabled: false), so the fade-out started when the
-          // pointer left never ticks, and the tooltip's OverlayPortal child
-          // stays mounted offstage. The overlay only relays out onstage
-          // entries' portal children, yet the stuck one re-dirties itself
-          // every frame — so the next window resize trips
-          // `size == theater.size` in overlay.dart (Flutter 3.44). Debug-only,
-          // but it halts the debugger every time. Repro with a failing test:
-          // ../flutter-tooltip-resize-repro. The icon keeps its semantic
-          // label for assistive tech.
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: IconButton(
-              icon: const Icon(Icons.settings, semanticLabel: 'Settings'),
-              onPressed: onOpenSettings,
+          LayoutId(
+            id: _TopBarSlot.trailing,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (showKbPicker)
+                  const Padding(
+                    padding: EdgeInsets.only(top: tabTop, right: 8),
+                    child: RagKbPicker(),
+                  ),
+                // Same inset as the history toggle, so the two sit level.
+                if (showPanelToggle)
+                  const Padding(
+                    padding: EdgeInsets.only(top: tabTop + 2),
+                    child: InferencePanelToggle(),
+                  ),
+                // No tooltip here, deliberately. This is the one control that
+                // both carries a tooltip and pushes an opaque route (Settings).
+                // Once that route covers the page, the tooltip's owner sits
+                // inside TickerMode(enabled: false), so the fade-out started
+                // when the pointer left never ticks, and the tooltip's
+                // OverlayPortal child stays mounted offstage. The overlay only
+                // relays out onstage entries' portal children, yet the stuck
+                // one re-dirties itself every frame — so the next window resize
+                // trips `size == theater.size` in overlay.dart (Flutter 3.44).
+                // Debug-only, but it halts the debugger every time. Repro with
+                // a failing test: ../flutter-tooltip-resize-repro. The icon
+                // keeps its semantic label for assistive tech.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: IconButton(
+                    icon: const Icon(Icons.settings, semanticLabel: 'Settings'),
+                    onPressed: onOpenSettings,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+enum _TopBarSlot { leading, tabs, trailing }
+
+/// Left edge of a [tabs]-wide strip: centred on the bar, clamped to keep a
+/// gap from both end groups; when even that can't fit, just right of
+/// [leading].
+@visibleForTesting
+double topBarTabsX({
+  required double barWidth,
+  required double leading,
+  required double tabs,
+  required double trailing,
+}) {
+  const gap = 24.0;
+  final min = leading + gap;
+  final max = barWidth - trailing - gap - tabs;
+  if (max < min) return min;
+  return ((barWidth - tabs) / 2).clamp(min, max);
+}
+
+/// Centres the tab strip on the bar, sliding it aside rather than letting it
+/// overlap either end group when the window is too narrow.
+class _TopBarLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final loose = BoxConstraints.loose(size);
+    final trailing = layoutChild(_TopBarSlot.trailing, loose);
+    positionChild(_TopBarSlot.trailing, Offset(size.width - trailing.width, 0));
+    final leading = layoutChild(_TopBarSlot.leading, loose);
+    positionChild(_TopBarSlot.leading, Offset.zero);
+    if (!hasChild(_TopBarSlot.tabs)) return;
+    final tabs = layoutChild(_TopBarSlot.tabs, loose);
+    final x = topBarTabsX(
+      barWidth: size.width,
+      leading: leading.width,
+      tabs: tabs.width,
+      trailing: trailing.width,
+    );
+    positionChild(_TopBarSlot.tabs, Offset(x, 0));
+  }
+
+  @override
+  bool shouldRelayout(_TopBarLayout oldDelegate) => false;
 }
 
 /// Pinned info banner shown under the top bar when a newer GUI release is

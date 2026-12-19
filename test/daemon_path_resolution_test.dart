@@ -37,9 +37,7 @@ void main() {
     final b = fakeBundle(tmp, 'KwaaiNet');
     // Guard the guard: prove this filesystem really is case-insensitive,
     // otherwise the test passes for the wrong reason.
-    final collides = File(
-      '${File(b.exe).parent.path}/kwaainet',
-    ).existsSync();
+    final collides = File('${File(b.exe).parent.path}/kwaainet').existsSync();
     expect(collides, isTrue, reason: 'expected a case-insensitive filesystem');
 
     final resolved = resolveBuiltInDaemonPath(exePath: b.exe);

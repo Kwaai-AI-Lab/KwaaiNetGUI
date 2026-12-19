@@ -21,7 +21,8 @@ void main() {
       expect(
         staleAfter,
         greaterThan(daemonHeartbeat),
-        reason: 'a threshold at or below the heartbeat would flag every '
+        reason:
+            'a threshold at or below the heartbeat would flag every '
             'healthy quiet period as stale',
       );
 
@@ -37,7 +38,8 @@ void main() {
       expect(
         staleAfter,
         lessThan(const Duration(seconds: 360)),
-        reason: 'past the DHT record TTL the cue would arrive too late '
+        reason:
+            'past the DHT record TTL the cue would arrive too late '
             'to be useful',
       );
     });

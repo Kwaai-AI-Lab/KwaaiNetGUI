@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kwaainet_gui/src/chat/chat_history.dart';
 import 'package:kwaainet_gui/src/chat/chat_message.dart';
@@ -11,6 +13,7 @@ import 'package:kwaainet_gui/src/chat/chat_state.dart';
 import 'package:kwaainet_gui/src/chat/generated/kwaai.pb.dart' as pb;
 import 'package:kwaainet_gui/src/chat/kwaai_rpc_client.dart';
 import 'package:kwaainet_gui/src/chat/session_client.dart';
+import 'package:kwaainet_gui/src/settings.dart';
 import 'package:kwaainet_gui/src/ui/theme/theme_variants.dart';
 import 'package:kwaainet_gui/src/ui/widgets/chat_history_pane.dart';
 
@@ -305,33 +308,39 @@ void main() {
 
   /// Widget tests run in fake async, where real file I/O never settles,
   /// so they keep history in memory.
-  void inMemory() {
+  Future<void> inMemory() async {
     container.dispose();
+    SharedPreferences.setMockInitialValues({});
+    final settings = await Settings.load();
     container = ProviderContainer(
-      overrides: [kwaaiRpcClientProvider.overrideWithValue(client)],
+      overrides: [
+        kwaaiRpcClientProvider.overrideWithValue(client),
+        settingsProvider.overrideWithValue(settings),
+      ],
     );
   }
 
-  Future<void> pumpPane(WidgetTester tester, {bool fits = true}) =>
-      tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: buildKwaaiTheme(ThemeVariantKey.kwaai, Brightness.dark),
-            home: Scaffold(
-              body: Row(
-                children: [
-                  const ChatHistoryPane(),
-                  ChatHistoryToggle(fits: fits),
-                ],
-              ),
-            ),
+  Future<void> pumpPane(WidgetTester tester) => tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: buildKwaaiTheme(ThemeVariantKey.kwaai, Brightness.dark),
+        home: const Scaffold(
+          body: ChatHistoryLayer(
+            enabled: true,
+            topBarHeight: 52,
+            topBar: Row(children: [SizedBox(width: 120), ChatHistoryToggle()]),
+            body: SizedBox.expand(),
           ),
         ),
-      );
+      ),
+    ),
+  );
+
+  bool paneShown() => find.text('Chats').evaluate().isNotEmpty;
 
   testWidgets('the pane lists chats and opens one on tap', (tester) async {
-    inMemory();
+    await inMemory();
     await tester.runAsync(() async {
       await chat().send('x' * 200);
       chat().newChat();
@@ -347,7 +356,7 @@ void main() {
   });
 
   testWidgets('delete asks first, and Cancel keeps the chat', (tester) async {
-    inMemory();
+    await inMemory();
     await tester.runAsync(() => chat().send('keep me'));
     await pumpPane(tester);
 
@@ -365,13 +374,119 @@ void main() {
     expect(history(), isEmpty);
   });
 
-  testWidgets('the toggle is inert while the pane does not fit', (
+  testWidgets('hovering the toggle peeks; leaving the pane ends it', (
     tester,
   ) async {
-    await pumpPane(tester, fits: false);
-    expect(find.byTooltip('Widen the window to show chats'), findsOneWidget);
-    await tester.tap(find.byType(ChatHistoryToggle));
+    await inMemory();
+    container.read(chatHistoryPaneOpenProvider.notifier).state = false;
+    await pumpPane(tester);
+    expect(paneShown(), isFalse);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(500, 300));
+    await mouse.moveTo(tester.getCenter(find.byType(ChatHistoryToggle)));
+    await tester.pumpAndSettle();
+    expect(paneShown(), isTrue);
+
+    // Down into the pane: still up.
+    await mouse.moveTo(const Offset(100, 300));
+    await tester.pumpAndSettle();
+    expect(paneShown(), isTrue);
+
+    await mouse.moveTo(Offset(kChatHistoryPaneWidth + 20, 300));
+    await tester.pumpAndSettle();
+    expect(paneShown(), isFalse);
+  });
+
+  testWidgets('leaving the window ends a peek', (tester) async {
+    await inMemory();
+    container.read(chatHistoryPaneOpenProvider.notifier).state = false;
+    await pumpPane(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(500, 300));
+    await mouse.moveTo(tester.getCenter(find.byType(ChatHistoryToggle)));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(const Offset(100, 300));
+    await tester.pumpAndSettle();
+    expect(paneShown(), isTrue);
+
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+    expect(paneShown(), isFalse);
+  });
+
+  testWidgets('deleting from a peek keeps the pane up through the dialog', (
+    tester,
+  ) async {
+    await inMemory();
+    await tester.runAsync(() => chat().send('doomed'));
+    container.read(chatHistoryPaneOpenProvider.notifier).state = false;
+    await pumpPane(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(500, 300));
+    await mouse.moveTo(tester.getCenter(find.byType(ChatHistoryToggle)));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(find.text('doomed')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byTooltip('Delete chat'),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Delete chat?'), findsOneWidget);
+    expect(paneShown(), isTrue);
+
+    await tester.tap(find.text('Delete'), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(history(), isEmpty);
+  });
+
+  testWidgets('picking a chat from a peek dismisses it', (tester) async {
+    await inMemory();
+    await tester.runAsync(() => chat().send('pick me'));
+    container.read(chatHistoryPaneOpenProvider.notifier).state = false;
+    chat().newChat();
+    await pumpPane(tester);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(500, 300));
+    await mouse.moveTo(tester.getCenter(find.byType(ChatHistoryToggle)));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(find.text('pick me')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('pick me'), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(active(), history().single.id);
+    expect(paneShown(), isFalse);
+  });
+
+  testWidgets('clicking pins the pane, and clicking again unpins it', (
+    tester,
+  ) async {
+    await inMemory();
+    container.read(chatHistoryPaneOpenProvider.notifier).state = false;
+    await pumpPane(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(500, 300));
+    final toggle = tester.getCenter(find.byType(ChatHistoryToggle));
+    await mouse.moveTo(toggle);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(IconButton), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
     expect(container.read(chatHistoryPaneOpenProvider), isTrue);
+    // Pinned, leaving the pane leaves it up.
+    await mouse.moveTo(Offset(kChatHistoryPaneWidth + 20, 300));
+    await tester.pumpAndSettle();
+    expect(paneShown(), isTrue);
+
+    await mouse.moveTo(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(IconButton), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(container.read(chatHistoryPaneOpenProvider), isFalse);
+    expect(paneShown(), isFalse);
   });
 
   test('the pane fits only beside a usable transcript', () {

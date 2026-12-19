@@ -90,9 +90,8 @@ void main() {
       final ctrl = StreamController<String>();
       addTearDown(ctrl.close);
       var errored = false;
-      final sub = _wrap(
-        ctrl.stream,
-      ).listen((_) {}, onError: (Object _) => errored = true);
+      final sub = _wrap(ctrl.stream)
+          .listen((_) {}, onError: (Object _) => errored = true);
 
       await sub.cancel();
       // Well past the first-frame deadline: a leaked timer would fire here
@@ -126,9 +125,8 @@ void main() {
         final ctrl = StreamController<String>();
         addTearDown(ctrl.close);
         var errored = false;
-        wrapCounting(
-          ctrl.stream,
-        ).listen((_) {}, onError: (Object _) => errored = true);
+        wrapCounting(ctrl.stream)
+            .listen((_) {}, onError: (Object _) => errored = true);
 
         // Frames at a cadence inside the deadline, for far longer in
         // aggregate than either deadline would allow on its own.
@@ -147,9 +145,8 @@ void main() {
         final ctrl = StreamController<String>();
         addTearDown(ctrl.close);
         var errored = false;
-        wrapCounting(
-          ctrl.stream,
-        ).listen((_) {}, onError: (Object _) => errored = true);
+        wrapCounting(ctrl.stream)
+            .listen((_) {}, onError: (Object _) => errored = true);
 
         ctrl.add('tok0');
         // Total elapsed far exceeds the stall deadline, but events keep

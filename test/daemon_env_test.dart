@@ -47,7 +47,10 @@ void main() {
 
   group('p2pdSocketFor', () {
     test('leaves an unsandboxed instance on the CLI default', () {
-      expect(p2pdSocketFor('/Users/nobody/.kwaainet', sandboxed: false), isNull);
+      expect(
+        p2pdSocketFor('/Users/nobody/.kwaainet', sandboxed: false),
+        isNull,
+      );
     });
 
     test('is stable for a given home and differs between homes', () {

@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../chat/chat_history.dart';
 import '../../chat/chat_state.dart';
 import '../../settings.dart';
+import '../../window/window_focus.dart';
 import '../theme/kwaai_theme.dart';
+import 'app_shell.dart';
 import 'inference_panel.dart';
 import 'kwaai_button.dart';
 import 'kwaai_heading.dart';
@@ -21,32 +23,183 @@ bool chatHistoryPaneFits(double width, {required bool withPanel}) =>
     width - kChatHistoryPaneWidth - (withPanel ? kInferencePanelWidth : 0) >=
     _minTranscriptWidth;
 
-/// Saved Chat conversations, left of the transcript. Shown or hidden from
-/// the title bar's toggle; the caller leaves it out when it doesn't fit.
+/// Whether the pane is up because the pointer is on its toggle or on the
+/// pane, as opposed to pinned by [chatHistoryPaneOpenProvider].
+final chatHistoryPeekProvider = NotifierProvider<ChatHistoryPeek, bool>(
+  ChatHistoryPeek.new,
+);
+
+class ChatHistoryPeek extends Notifier<bool> {
+  bool _onToggle = false;
+  bool _held = false;
+
+  @override
+  bool build() => false;
+
+  void enterToggle() {
+    _onToggle = true;
+    state = true;
+  }
+
+  void leaveToggle() => _onToggle = false;
+
+  /// Ends the peek, unless the pointer is on the toggle or a dialog the
+  /// pane opened is up.
+  void hide() {
+    if (!_onToggle && !_held) state = false;
+  }
+
+  /// Ends the peek even with the pointer on the toggle (it was unpinned).
+  void dismiss() => state = false;
+
+  /// Keeps the pane up while [open] runs: a dialog's barrier covers it.
+  Future<T> hold<T>(Future<T> Function() open) async {
+    _held = true;
+    try {
+      return await open();
+    } finally {
+      _held = false;
+    }
+  }
+}
+
+/// Lays the history pane over [body] and under [topBar], from the window's
+/// top edge. Pinned, it pushes [body] aside when the window is wide enough;
+/// peeking, or pinned in a narrow window, it floats over it.
+class ChatHistoryLayer extends ConsumerWidget {
+  const ChatHistoryLayer({
+    super.key,
+    required this.enabled,
+    required this.topBarHeight,
+    required this.topBar,
+    required this.body,
+  });
+
+  /// False off the Chat tab: no pane, and [body] keeps the full width.
+  final bool enabled;
+  final double topBarHeight;
+  final Widget topBar;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pinned = enabled && ref.watch(chatHistoryPaneOpenProvider);
+    final peeking = enabled && ref.watch(chatHistoryPeekProvider);
+    final docked =
+        pinned &&
+        chatHistoryPaneFits(
+          MediaQuery.sizeOf(context).width,
+          withPanel: ref.watch(inferencePanelVisibleProvider),
+        );
+    final peek = ref.read(chatHistoryPeekProvider.notifier);
+    return MouseRegion(
+      opaque: false,
+      // The pane spans the full height and holds the toggle, so leaving it
+      // sideways is leaving the pane/toggle area.
+      onHover: peeking && !pinned
+          ? (e) {
+              if (e.localPosition.dx > kChatHistoryPaneWidth) peek.hide();
+            }
+          : null,
+      onExit: (_) => peek.hide(),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: topBarHeight,
+                left: docked ? kChatHistoryPaneWidth : 0,
+              ),
+              child: body,
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: kChatHistoryPaneWidth,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 120),
+              child: pinned || peeking
+                  ? ChatHistoryPane(
+                      key: const ValueKey('pane'),
+                      topInset: topBarHeight,
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            right: 0,
+            height: topBarHeight,
+            child: topBar,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Saved Chat conversations on a raised card at the left edge, reaching up
+/// under the traffic lights; [topInset] clears the title bar laid over it.
 class ChatHistoryPane extends ConsumerWidget {
-  const ChatHistoryPane({super.key});
+  const ChatHistoryPane({super.key, this.topInset = 0});
+
+  final double topInset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final conversations = ref.watch(chatHistoryProvider);
     final activeId = ref.watch(activeConversationIdProvider);
-    return Container(
-      width: kChatHistoryPaneWidth,
-      color: context.kwaai.cardBackground,
+    final focused = WindowFocusScope.of(context);
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final base = context.kwaai.elevatedSurface;
+    // Same treatment as KwaaiCard: the lift goes when the window does.
+    final fill = focused
+        ? base
+        : Color.alphaBlend(
+            theme.colorScheme.onSurface.withValues(alpha: 0.04),
+            base,
+          );
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: fill,
+        // Flush with the shell card, inside its 1px border.
+        borderRadius: BorderRadius.circular(
+          concentricRadius(kShellOuterRadius, 1),
+        ),
+        border: Border.all(
+          color: (dark ? Colors.white : Colors.black).withValues(
+            alpha: focused ? (dark ? 0.12 : 0.08) : 0,
+          ),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: focused ? 0.08 : 0),
+            blurRadius: 12,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(14, 12, 14, 6),
-            child: KwaaiHeading('Chats'),
+          Padding(
+            padding: EdgeInsets.fromLTRB(14, topInset, 14, 6),
+            child: const KwaaiHeading('Chats'),
           ),
           Expanded(
             child: conversations.isEmpty
                 ? Center(
                     child: Text(
                       'No chats yet.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   )
@@ -69,31 +222,37 @@ class ChatHistoryPane extends ConsumerWidget {
   }
 }
 
-/// Title-bar button that shows or hides [ChatHistoryPane]. Disabled while
-/// the window is too narrow for the pane.
+/// Title-bar button for [ChatHistoryPane]: hovering it peeks the pane,
+/// clicking pins or unpins it.
 class ChatHistoryToggle extends ConsumerWidget {
-  const ChatHistoryToggle({super.key, required this.fits});
-
-  final bool fits;
+  const ChatHistoryToggle({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final open = ref.watch(chatHistoryPaneOpenProvider);
-    return IconButton(
-      tooltip: !fits
-          ? 'Widen the window to show chats'
-          : open
-          ? 'Hide chats'
-          : 'Show chats',
-      icon: const Icon(Icons.view_sidebar_outlined, size: 20),
-      isSelected: open && fits,
-      visualDensity: VisualDensity.compact,
-      onPressed: fits
-          ? () {
-              ref.read(chatHistoryPaneOpenProvider.notifier).state = !open;
-              ref.read(settingsProvider).setChatHistoryPaneOpen(!open);
-            }
-          : null,
+    final pinned = ref.watch(chatHistoryPaneOpenProvider);
+    final peek = ref.read(chatHistoryPeekProvider.notifier);
+    final accent = context.kwaai.accentPrimary;
+    return MouseRegion(
+      onEnter: (_) => peek.enterToggle(),
+      onExit: (_) => peek.leaveToggle(),
+      child: IconButton(
+        tooltip: pinned ? 'Unpin chats' : 'Pin chats',
+        icon: const Icon(Icons.view_sidebar_outlined, size: 20),
+        isSelected: pinned,
+        visualDensity: VisualDensity.compact,
+        // Lit while pinned, like the inference panel toggle.
+        style: IconButton.styleFrom(
+          foregroundColor: pinned
+              ? accent
+              : Theme.of(context).colorScheme.onSurfaceVariant,
+          backgroundColor: pinned ? accent.withValues(alpha: 0.18) : null,
+        ),
+        onPressed: () {
+          ref.read(chatHistoryPaneOpenProvider.notifier).state = !pinned;
+          ref.read(settingsProvider).setChatHistoryPaneOpen(!pinned);
+          if (pinned) peek.dismiss();
+        },
+      ),
     );
   }
 }
@@ -120,27 +279,31 @@ class _ConversationRowState extends ConsumerState<_ConversationRow> {
 
   Future<void> _delete() async {
     final id = widget.conversation.id;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete chat?'),
-        content: Text(
-          '"${widget.conversation.title}" will be removed from your chats. '
-          'This can\'t be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+    final confirmed = await ref
+        .read(chatHistoryPeekProvider.notifier)
+        .hold(
+          () => showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Delete chat?'),
+              content: Text(
+                '"${widget.conversation.title}" will be removed from your chats. '
+                'This can\'t be undone.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                KwaaiButton(
+                  label: 'Delete',
+                  variant: KwaaiButtonVariant.destructive,
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                ),
+              ],
+            ),
           ),
-          KwaaiButton(
-            label: 'Delete',
-            variant: KwaaiButtonVariant.destructive,
-            onPressed: () => Navigator.of(ctx).pop(true),
-          ),
-        ],
-      ),
-    );
+        );
     if (confirmed == true && mounted) {
       _transcript.deleteConversation(id);
     }
@@ -161,7 +324,10 @@ class _ConversationRowState extends ConsumerState<_ConversationRow> {
         borderRadius: BorderRadius.circular(6),
         child: InkWell(
           borderRadius: BorderRadius.circular(6),
-          onTap: () => _transcript.open(c.id),
+          onTap: () {
+            _transcript.open(c.id);
+            ref.read(chatHistoryPeekProvider.notifier).hide();
+          },
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 2, 6),
             child: Row(

@@ -716,8 +716,9 @@ class InferencePanelToggle extends ConsumerWidget {
     final accent = context.kwaai.accentPrimary;
     return IconButton(
       tooltip: open ? 'Hide inference panel' : 'Show inference panel',
-      icon: const Icon(Icons.code),
+      icon: const Icon(Icons.code, size: 20),
       isSelected: open,
+      visualDensity: VisualDensity.compact,
       // Stays lit while open, not just on hover.
       style: IconButton.styleFrom(
         foregroundColor: open
