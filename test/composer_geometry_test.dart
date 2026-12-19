@@ -24,7 +24,7 @@ Widget _host({VoidCallback? onStop}) => MaterialApp(
           enabled: true,
           onSend: () {},
           onStop: onStop,
-          hintText: 'Message kwaainet…',
+          hintText: 'Enter message…',
         ),
       ),
     ),
@@ -110,7 +110,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final pill = tester.getRect(_pill().first);
-    final hint = tester.getRect(find.text('Message kwaainet…'));
+    final hint = tester.getRect(find.text('Enter message…'));
 
     // The field's height is font-metric dependent and does not equal
     // the button diameter; the composer centres it in a min-height box
@@ -142,7 +142,7 @@ void main() {
                 focusNode: FocusNode(),
                 enabled: true,
                 onSend: () {},
-                hintText: 'Message kwaainet…',
+                hintText: 'Enter message…',
               ),
             ),
           ),

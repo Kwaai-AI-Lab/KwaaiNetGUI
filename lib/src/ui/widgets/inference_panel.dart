@@ -8,6 +8,7 @@ import '../../chat/conversation_cache_state.dart';
 import '../../chat/generated/kwaai.pb.dart' as pb;
 import '../../chat/inference_events_state.dart';
 import '../../chat/inference_log_rows.dart';
+import '../../settings.dart';
 import '../theme/kwaai_theme.dart';
 import 'kwaai_heading.dart';
 
@@ -699,4 +700,35 @@ class _JumpToLatest extends StatelessWidget {
 String _elapsed(int ms) {
   if (ms < 1000) return '${ms}ms';
   return '${(ms / 1000).toStringAsFixed(1)}s';
+}
+
+/// Title-bar button that hides or shows the inference panel. Absent
+/// unless the panel is enabled in Settings.
+class InferencePanelToggle extends ConsumerWidget {
+  const InferencePanelToggle({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(inferencePanelEnabledProvider)) {
+      return const SizedBox.shrink();
+    }
+    final open = ref.watch(inferencePanelOpenProvider);
+    final accent = context.kwaai.accentPrimary;
+    return IconButton(
+      tooltip: open ? 'Hide inference panel' : 'Show inference panel',
+      icon: const Icon(Icons.code),
+      isSelected: open,
+      // Stays lit while open, not just on hover.
+      style: IconButton.styleFrom(
+        foregroundColor: open
+            ? accent
+            : Theme.of(context).colorScheme.onSurfaceVariant,
+        backgroundColor: open ? accent.withValues(alpha: 0.18) : null,
+      ),
+      onPressed: () {
+        ref.read(inferencePanelOpenProvider.notifier).state = !open;
+        ref.read(settingsProvider).setInferencePanelOpen(!open);
+      },
+    );
+  }
 }
