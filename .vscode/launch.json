@@ -34,6 +34,21 @@
             "flutterMode": "profile",
             "console": "debugConsole",
             "preLaunchTask": "Build KwaaiNet GUI (debug)"
+        },
+        {
+            // Release end to end: AOT GUI and an LTO daemon, for judging speed.
+            "type": "dart",
+            "request": "launch",
+            "name": "KwaaiNet GUI (release)",
+            "program": "${workspaceFolder}/lib/main.dart",
+            "cwd": "${workspaceFolder}",
+            "deviceId": "macos",
+            "flutterMode": "release",
+            "console": "debugConsole",
+            "env": {
+                "KWAAINET_DEBUG_BIN": "${workspaceFolder}/../KwaaiNet/core/target/release/kwaainet"
+            },
+            "preLaunchTask": "Build kwaainet daemon (release, mlx)"
         }
     ]
 }
